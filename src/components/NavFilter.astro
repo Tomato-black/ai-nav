@@ -1,0 +1,102 @@
+---
+import Icon from './Icon.astro';
+import { t } from '../i18n/ui';
+import type { Locale, L10n } from '../i18n/ui';
+
+interface Props {
+  locale: Locale;
+  categories: { id: string; name: L10n }[];
+}
+
+const { locale, categories } = Astro.props;
+---
+
+<div
+  class="filter-bar"
+  data-nav-filter
+  data-count-template={t('nav.count', locale)}
+>
+  <label class="nav-search">
+    <Icon name="search" />
+    <input type="search" data-q placeholder={t('nav.search', locale)} aria-label={t('nav.search', locale)} />
+  </label>
+  <button type="button" class="filter-chip" data-cat="" aria-pressed="true">
+    {t('nav.filter.all', locale)}
+  </button>
+  {categories.map((c) => (
+    <button type="button" class="filter-chip" data-cat={c.id} aria-pressed="false">
+      {c.name[locale]}
+    </button>
+  ))}
+  <span class="result-count" data-count aria-live="polite"></span>
+</div>
+<p class="empty-state" data-empty hidden>{t('nav.empty', locale)}</p>
+
+<script>
+  const root = document.querySelector<HTMLElement>('[data-nav-filter]');
+  if (root) {
+    const qInput = root.querySelector<HTMLInputElement>('[data-q]');
+    const chips = Array.from(root.querySelectorAll<HTMLButtonElement>('.filter-chip'));
+    const sections = Array.from(document.querySelectorAll<HTMLElement>('[data-cat-section]'));
+    const countEl = root.querySelector<HTMLElement>('[data-count]');
+    const emptyEl = document.querySelector<HTMLElement>('[data-empty]');
+    const template = root.dataset.countTemplate ?? '{n}';
+
+    let activeCat = '';
+
+    const apply = () => {
+      const query = (qInput?.value ?? '').trim().toLowerCase();
+      let visible = 0;
+      for (const section of sections) {
+        const catOk = !activeCat || section.dataset.catSection === activeCat;
+        let catVisible = 0;
+        for (const card of section.querySelectorAll<HTMLElement>('.site-card')) {
+          const ok = catOk && (!query || (card.dataset.search ?? '').includes(query));
+          card.hidden = !ok;
+          if (ok) catVisible += 1;
+        }
+        section.hidden = catVisible === 0;
+        visible += catVisible;
+      }
+      if (countEl) countEl.textContent = template.replace('{n}', String(visible));
+      if (emptyEl) emptyEl.hidden = visible !== 0;
+    };
+
+    // 从 URL ?q= 与 ?cat= 初始化（外链/首页分类区块带参进入）
+    if (qInput) {
+      const params = new URLSearchParams(window.location.search);
+      const q = params.get('q');
+      if (q) qInput.value = q;
+      const cat = params.get('cat');
+      if (cat) {
+        const chip = chips.find((c) => c.dataset.cat === cat);
+        if (chip) {
+          for (const c of chips) c.setAttribute('aria-pressed', String(c === chip));
+          activeCat = cat;
+        }
+      }
+    }
+    apply();
+
+    if (qInput) {
+      let debounce = 0;
+      qInput.addEventListener('input', () => {
+        window.clearTimeout(debounce);
+        debounce = window.setTimeout(() => {
+          const q = qInput.value.trim();
+          // 不产生历史噪音
+          window.history.replaceState(null, '', q ? `?q=${encodeURIComponent(q)}` : window.location.pathname);
+          apply();
+        }, 150);
+      });
+    }
+
+    for (const chip of chips) {
+      chip.addEventListener('click', () => {
+        for (const c of chips) c.setAttribute('aria-pressed', String(c === chip));
+        activeCat = chip.dataset.cat ?? '';
+        apply();
+      });
+    }
+  }
+</script>

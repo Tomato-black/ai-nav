@@ -1,0 +1,134 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  input: t('tool.input', locale),
+  output: t('tool.output', locale),
+  copy: t('tool.copy', locale),
+  copied: t('tool.copied', locale),
+  fail: t('tool.copyFail', locale),
+  clear: t('tool.clear', locale),
+  example: t('tool.example', locale),
+  encode: locale === 'zh' ? '编码 →' : 'Encode →',
+  decode: locale === 'zh' ? '← 解码' : '← Decode',
+  text: locale === 'zh' ? '文本' : 'Text',
+  mode: locale === 'zh' ? '编码模式' : 'Mode',
+  modeParam: 'encodeURIComponent',
+  modeUri: 'encodeURI',
+  modeParamDesc: locale === 'zh' ? '参数值（转义最多）' : 'Parameter value (escapes most)',
+  modeUriDesc: locale === 'zh' ? '完整 URL（保留 ://?&）' : 'Full URL (keeps ://?&)',
+  empty: locale === 'zh' ? '请先输入内容' : 'Enter something first',
+  bad: locale === 'zh' ? '解码失败：存在非法的百分号编码' : 'Decode failed: invalid percent-encoding',
+};
+---
+
+<div class="tool-wrap" data-tool="url-codec" data-t-empty={L.empty} data-t-bad={L.bad}>
+  <div class="tool-bar">
+    <button type="button" class="btn btn-sm" data-action="encode">{L.encode}</button>
+    <button type="button" class="btn btn-sm" data-action="decode">{L.decode}</button>
+    <span class="spacer"></span>
+    <label class="field">
+      {L.mode}
+      <select data-mode>
+        <option value="param">{L.modeParam} · {L.modeParamDesc}</option>
+        <option value="uri">{L.modeUri} · {L.modeUriDesc}</option>
+      </select>
+    </label>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="example">{L.example}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="clear">{L.clear}</button>
+  </div>
+
+  <div class="tool-io">
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="url-text">{L.text}</label>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy="#url-text" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="url-text" class="tool-area" spellcheck="false" placeholder="https://example.com/search?q=AI 工具"></textarea>
+      <p class="tool-status" data-status hidden></p>
+    </div>
+
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="url-out">{L.output}</label>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy="#url-out" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="url-out" class="tool-area" spellcheck="false" readonly></textarea>
+    </div>
+  </div>
+</div>
+
+<script>
+  import { bindCopy, clearStatus, setStatus, trackUse } from '../../lib/tool-ui';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="url-codec"]');
+  if (root) {
+    const textEl = root.querySelector<HTMLTextAreaElement>('#url-text');
+    const outEl = root.querySelector<HTMLTextAreaElement>('#url-out');
+    const status = root.querySelector<HTMLElement>('[data-status]');
+    const modeSel = root.querySelector<HTMLSelectElement>('[data-mode]');
+
+    const encode = () => {
+      if (!textEl || !outEl || !status) return;
+      const src = textEl.value;
+      if (!src) {
+        setStatus(status, 'info', root.dataset.tEmpty ?? '');
+        return;
+      }
+      outEl.value =
+        modeSel?.value === 'uri' ? encodeURI(src) : encodeURIComponent(src);
+      clearStatus(status);
+      trackUse('url-codec', 'encode');
+    };
+
+    const decode = () => {
+      if (!textEl || !outEl || !status) return;
+      const src = textEl.value;
+      if (!src) {
+        setStatus(status, 'info', root.dataset.tEmpty ?? '');
+        return;
+      }
+      try {
+        outEl.value = decodeURIComponent(src);
+        clearStatus(status);
+      } catch {
+        try {
+          outEl.value = decodeURI(src);
+          clearStatus(status);
+        } catch {
+          setStatus(status, 'error', root.dataset.tBad ?? '');
+        }
+      }
+      trackUse('url-codec', 'decode');
+    };
+
+    root.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.action;
+        if (mode === 'encode') encode();
+        else if (mode === 'decode') decode();
+        else if (mode === 'clear') {
+          if (textEl) textEl.value = '';
+          if (outEl) outEl.value = '';
+          clearStatus(status);
+        } else if (mode === 'example' && textEl) {
+          textEl.value = 'https://example.com/search?q=AI 工具&lang=中文';
+          encode();
+        }
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
+      const sel = btn.dataset.copy ?? '';
+      bindCopy(btn, () => root.querySelector<HTMLTextAreaElement>(sel)?.value ?? '');
+    });
+  }
+</script>

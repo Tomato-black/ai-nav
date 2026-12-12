@@ -1,0 +1,22 @@
+---
+/**
+ * GA4 gtag.js 接入。三重守卫：生产构建 + ID 格式合法 + 非占位符。
+ * 占位符状态下不输出任何脚本，整站零上报零请求。
+ * BaseLayout 引入一次即全站生效。
+ */
+import { SITE, ga4Enabled } from '../config';
+
+const enabled = import.meta.env.PROD && ga4Enabled(SITE.ga4Id);
+---
+
+{enabled && (
+  <>
+    <script is:inline async src={`https://www.googletagmanager.com/gtag/js?id=${SITE.ga4Id}`} />
+    <script is:inline define:vars={{ ga4Id: SITE.ga4Id }}>
+      window.dataLayer = window.dataLayer || [];
+      function gtag() { dataLayer.push(arguments); }
+      gtag('js', new Date());
+      gtag('config', ga4Id);
+    </script>
+  </>
+)}

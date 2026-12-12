@@ -1,0 +1,56 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import ToolCard from '../../components/ToolCard.astro';
+import { TOOLS, TOOL_COUNT, type ToolCategory } from '../../data/tools';
+import { t } from '../../i18n/ui';
+
+const locale = 'zh' as const;
+const groups: { id: ToolCategory; key: 'tools.cat.json' | 'tools.cat.dev' | 'tools.cat.ai' }[] = [
+  { id: 'json', key: 'tools.cat.json' },
+  { id: 'dev', key: 'tools.cat.dev' },
+  { id: 'ai', key: 'tools.cat.ai' },
+];
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'CollectionPage',
+  name: t('tools.title', locale),
+  description: t('tools.subtitle', locale),
+  inLanguage: 'zh-CN',
+  mainEntity: {
+    '@type': 'ItemList',
+    itemListElement: TOOLS.map((tool, i) => ({
+      '@type': 'ListItem',
+      position: i + 1,
+      name: tool.title[locale],
+      url: new URL(`tools/${tool.slug}/`, Astro.site).href,
+    })),
+  },
+};
+---
+
+<BaseLayout locale={locale} title={t('tools.title', locale)} description={t('tools.subtitle', locale)} active="tools" jsonLd={jsonLd}>
+  <div class="page-head container">
+    <h1>{t('tools.title', locale)}</h1>
+    <p class="page-sub">{t('tools.subtitle', locale)} · {TOOL_COUNT}</p>
+  </div>
+
+  <div class="section container">
+    {groups.map((g) => {
+      const tools = TOOLS.filter((tool) => tool.category === g.id);
+      return (
+        <section class="category-block" aria-labelledby={`toolcat-${g.id}`}>
+          <div class="category-head">
+            <h2 id={`toolcat-${g.id}`}>{t(g.key, locale)}</h2>
+            <span class="category-count">{tools.length}</span>
+          </div>
+          <div class="grid-cards">
+            {tools.map((tool) => (
+              <ToolCard tool={tool} locale={locale} />
+            ))}
+          </div>
+        </section>
+      );
+    })}
+  </div>
+</BaseLayout>

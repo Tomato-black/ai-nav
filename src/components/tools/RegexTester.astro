@@ -1,0 +1,242 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  copy: t('tool.copy', locale),
+  copied: t('tool.copied', locale),
+  fail: t('tool.copyFail', locale),
+  clear: t('tool.clear', locale),
+  example: t('tool.example', locale),
+  pattern: locale === 'zh' ? '正则表达式' : 'Pattern',
+  flags: 'Flags',
+  testText: locale === 'zh' ? '测试文本' : 'Test text',
+  matches: locale === 'zh' ? '匹配结果' : 'Matches',
+  noMatch: locale === 'zh' ? '没有匹配结果' : 'No matches',
+  quick: locale === 'zh' ? '常用模式' : 'Common patterns',
+  live: locale === 'zh' ? '输入即测试' : 'Tested as you type',
+  badRegex: locale === 'zh' ? '正则表达式语法错误' : 'Invalid regular expression',
+  groupLabel: (n: number) => (locale === 'zh' ? `分组 ${n}` : `group ${n}`),
+};
+
+const QUICK = [
+  { label: locale === 'zh' ? '邮箱' : 'Email', value: '[\\w.+-]+@[\\w-]+\\.[\\w.]+' },
+  { label: locale === 'zh' ? '手机号（中国）' : 'CN phone', value: '1[3-9]\\d{9}' },
+  { label: 'URL', value: 'https?://[^\\s<>"\']+' },
+  { label: 'IPv4', value: '\\b(?:\\d{1,3}\\.){3}\\d{1,3}\\b' },
+  { label: locale === 'zh' ? '日期' : 'Date', value: '\\d{4}-\\d{2}-\\d{2}' },
+];
+
+const DEMO_TEXT = `联系方式：
+- 邮箱：tom@example.com、jane.doe+tag@company.cn
+- 手机：13812345678，备用 19987654321
+- 主页：https://example.com 和 http://test.org/path?q=1
+- 生日：2001-09-09，入职 2024-03-01`;
+---
+
+<div class="tool-wrap" data-tool="regex-tester" data-t-nomatch={L.noMatch} data-t-badregex={L.badRegex}>
+  <div class="tool-bar">
+    <label class="field">
+      {L.pattern}
+      <input
+        type="text"
+        data-pattern
+        value={`[\\w.+-]+@[\\w-]+\\.[\\w.]+`}
+        spellcheck="false"
+        placeholder={`\\d+`}
+        style="flex: 1; min-width: 220px; font-family: var(--font-mono);"
+      />
+    </label>
+    <label class="field">{L.flags}</label>
+    {['g', 'i', 'm', 's', 'u'].map((f) => (
+      <label class="field"><input type="checkbox" data-flag={f} checked={f === 'g' || f === 'i'} /> {f}</label>
+    ))}
+    <span class="spacer"></span>
+    <label class="field">
+      {L.quick}
+      <select data-quick>
+        <option value="">—</option>
+        {QUICK.map((q) => (
+          <option value={q.value}>{q.label}</option>
+        ))}
+      </select>
+    </label>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="example">{L.example}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="clear">{L.clear}</button>
+  </div>
+
+  <div class="tool-io">
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="rx-text">{L.testText}</label>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy="#rx-text" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="rx-text" class="tool-area" spellcheck="false">{DEMO_TEXT}</textarea>
+      <p class="tool-status" data-status hidden></p>
+    </div>
+
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <span class="pane-label">{L.matches}</span>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy-matches data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <div class="regex-preview" data-preview aria-live="polite"></div>
+      <div class="match-list" data-match-list></div>
+    </div>
+  </div>
+  <p class="search-hint" style="text-align: left; margin-top: 8px;">{L.live}</p>
+</div>
+
+<script>
+  import { bindCopy, clearStatus, setStatus, trackUse } from '../../lib/tool-ui';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="regex-tester"]');
+  if (root) {
+    const patternInput = root.querySelector<HTMLInputElement>('[data-pattern]');
+    const textEl = root.querySelector<HTMLTextAreaElement>('#rx-text');
+    const status = root.querySelector<HTMLElement>('[data-status]');
+    const preview = root.querySelector<HTMLElement>('[data-preview]');
+    const matchList = root.querySelector<HTMLElement>('[data-match-list]');
+
+    const escapeHtml = (s: string): string =>
+      s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+    const render = () => {
+      if (!patternInput || !textEl || !preview || !matchList) return;
+      const pattern = patternInput.value;
+      const text = textEl.value;
+      if (!pattern || !text) {
+        preview.textContent = text || ' ';
+        matchList.innerHTML = '';
+        clearStatus(status);
+        return;
+      }
+      const flags = Array.from(root.querySelectorAll<HTMLInputElement>('[data-flag]:checked'))
+        .map((el) => el.dataset.flag ?? '')
+        .join('');
+      let re: RegExp;
+      try {
+        re = new RegExp(pattern, flags);
+      } catch (err) {
+        setStatus(status, 'error', `${root.dataset.tBadregex ?? ''}: ${err instanceof Error ? err.message : ''}`);
+        preview.textContent = text;
+        matchList.innerHTML = '';
+        return;
+      }
+
+      // 收集匹配（防止零宽匹配死循环）
+      const matches: { text: string; index: number; end: number; groups: (string | undefined)[] }[] = [];
+      if (flags.includes('g') || re.global) {
+        let m: RegExpExecArray | null;
+        let guard = 0;
+        while ((m = re.exec(text)) !== null && guard++ < 5000) {
+          matches.push({ text: m[0], index: m.index, end: m.index + m[0].length, groups: m.slice(1) });
+          if (m[0] === '') re.lastIndex += 1;
+        }
+      } else {
+        const m = re.exec(text);
+        if (m) matches.push({ text: m[0], index: m.index, end: m.index + m[0].length, groups: m.slice(1) });
+      }
+
+      clearStatus(status);
+      // 高亮渲染
+      let html = '';
+      let cursor = 0;
+      for (const m of matches) {
+        html += escapeHtml(text.slice(cursor, m.index));
+        html += `<mark>${escapeHtml(m.text)}</mark>`;
+        cursor = m.end;
+      }
+      html += escapeHtml(text.slice(cursor));
+      preview.innerHTML = html || '&nbsp;';
+
+      // 匹配列表
+      matchList.innerHTML = '';
+      if (matches.length === 0) {
+        setStatus(status, 'info', root.dataset.tNomatch ?? '');
+        return;
+      }
+      matches.slice(0, 200).forEach((m, i) => {
+        const item = document.createElement('div');
+        item.className = 'match-item';
+        const pos = document.createElement('span');
+        pos.className = 'match-pos';
+        pos.textContent = `#${i + 1} [${m.index}, ${m.end})`;
+        item.append(pos, document.createTextNode(m.text));
+        m.groups.forEach((g, gi) => {
+          if (g !== undefined) {
+            const gspan = document.createElement('div');
+            gspan.style.color = 'var(--text-faint)';
+            gspan.textContent = `  $${gi + 1} = ${g}`;
+            item.append(gspan);
+          }
+        });
+        matchList.append(item);
+      });
+    };
+
+    let debounce = 0;
+    const schedule = () => {
+      window.clearTimeout(debounce);
+      debounce = window.setTimeout(() => {
+        render();
+      }, 120);
+    };
+
+    patternInput?.addEventListener('input', schedule);
+    textEl?.addEventListener('input', schedule);
+    root.querySelectorAll<HTMLInputElement>('[data-flag]').forEach((el) => {
+      el.addEventListener('change', schedule);
+    });
+
+    root.querySelector<HTMLSelectElement>('[data-quick]')?.addEventListener('change', (e) => {
+      const val = (e.target as HTMLSelectElement).value;
+      if (val && patternInput) {
+        patternInput.value = val;
+        schedule();
+        trackUse('regex-tester', 'quick-pattern');
+      }
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.action === 'clear') {
+          if (textEl) textEl.value = '';
+          if (patternInput) patternInput.value = '';
+          render();
+        } else if (textEl) {
+          textEl.value = `联系方式：
+- 邮箱：tom@example.com、jane.doe+tag@company.cn
+- 手机：13812345678，备用 19987654321
+- 主页：https://example.com 和 http://test.org/path?q=1
+- 生日：2001-09-09，入职 2024-03-01`;
+          render();
+        }
+        trackUse('regex-tester', 'input');
+      });
+    });
+
+    const copyMatches = root.querySelector<HTMLButtonElement>('[data-copy-matches]');
+    if (copyMatches) {
+      bindCopy(copyMatches, () => {
+        const items = Array.from(matchList?.querySelectorAll<HTMLElement>('.match-item') ?? []);
+        return items
+          .map((el) => el.textContent?.replace(/\s+\$\d+ =/g, ' $&')?.trim() ?? '')
+          .join('\n');
+      });
+    }
+
+    root.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
+      bindCopy(btn, () => textEl?.value ?? '');
+    });
+
+    render();
+  }
+</script>

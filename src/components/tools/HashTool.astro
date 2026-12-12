@@ -1,0 +1,115 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  input: t('tool.input', locale),
+  copy: t('tool.copy', locale),
+  copied: t('tool.copied', locale),
+  fail: t('tool.copyFail', locale),
+  clear: t('tool.clear', locale),
+  example: t('tool.example', locale),
+  live: locale === 'zh' ? '输入即计算' : 'Computed as you type',
+};
+---
+
+<div class="tool-wrap" data-tool="hash">
+  <div class="tool-bar">
+    <span class="field" style="color: var(--text-faint);">{L.live}</span>
+    <span class="spacer"></span>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="example">{L.example}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="clear">{L.clear}</button>
+  </div>
+
+  <div class="tool-io single">
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="hash-in">{L.input}</label>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy="#hash-in" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="hash-in" class="tool-area" spellcheck="false" placeholder="hello world"></textarea>
+    </div>
+  </div>
+
+  <div class="tool-results" data-results style="margin-top: 14px;">
+    {['MD5', 'SHA-1', 'SHA-256', 'SHA-384', 'SHA-512'].map((algo) => (
+      <div class="result-row">
+        <span class="result-label">{algo}</span>
+        <span class="result-value" data-hash={algo.toLowerCase()}>—</span>
+        <button
+          type="button"
+          class="btn btn-sm btn-secondary"
+          data-copy-hash={algo.toLowerCase()}
+          data-copied={L.copied}
+          data-fail={L.fail}
+        >{L.copy}</button>
+      </div>
+    ))}
+  </div>
+</div>
+
+<script>
+  import { md5 } from '../../lib/md5';
+  import { bindCopy, trackUse } from '../../lib/tool-ui';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="hash"]');
+  if (root) {
+    const input = root.querySelector<HTMLTextAreaElement>('#hash-in');
+    const cells = new Map<string, HTMLElement>();
+    root.querySelectorAll<HTMLElement>('[data-hash]').forEach((el) => {
+      cells.set(el.dataset.hash ?? '', el);
+    });
+
+    const toHex = (buf: ArrayBuffer): string =>
+      Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+
+    let timer = 0;
+    let lastInput = '\u0000sentinel';
+    const compute = () => {
+      if (!input) return;
+      const text = input.value;
+      if (text === lastInput) return;
+      lastInput = text;
+      const bytes = new TextEncoder().encode(text);
+      const md5El = cells.get('md5');
+      if (md5El) md5El.textContent = md5(bytes);
+      for (const algo of ['sha-1', 'sha-256', 'sha-384', 'sha-512'] as const) {
+        crypto.subtle.digest(algo, bytes).then((buf) => {
+          const el = cells.get(algo);
+          if (el) el.textContent = toHex(buf);
+        });
+      }
+      trackUse('hash', 'compute');
+    };
+
+    input?.addEventListener('input', () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(compute, 200);
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!input) return;
+        if (btn.dataset.action === 'example') {
+          input.value = 'hello world · 你好，世界';
+        } else {
+          input.value = '';
+        }
+        lastInput = '\u0000sentinel';
+        compute();
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-copy-hash]').forEach((btn) => {
+      const algo = btn.dataset.copyHash ?? '';
+      bindCopy(btn, () => cells.get(algo)?.textContent ?? '');
+    });
+
+    compute();
+  }
+</script>

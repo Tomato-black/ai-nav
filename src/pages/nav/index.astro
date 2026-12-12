@@ -1,0 +1,56 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import NavFilter from '../../components/NavFilter.astro';
+import SiteCard from '../../components/SiteCard.astro';
+import Icon from '../../components/Icon.astro';
+import { NAV_CATEGORIES } from '../../data/ai-nav';
+import { t } from '../../i18n/ui';
+
+const locale = 'zh' as const;
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'CollectionPage',
+  name: t('nav.title', locale),
+  description: t('nav.subtitle', locale),
+  inLanguage: 'zh-CN',
+  mainEntity: {
+    '@type': 'ItemList',
+    itemListElement: NAV_CATEGORIES.flatMap((cat) =>
+      cat.sites.map((s, i) => ({
+        '@type': 'ListItem',
+        position: i + 1,
+        name: s.name,
+        url: s.url,
+      })),
+    ),
+  },
+};
+---
+
+<BaseLayout locale={locale} title={t('nav.title', locale)} description={t('nav.subtitle', locale)} active="dir" jsonLd={jsonLd}>
+  <div class="page-head container">
+    <h1>{t('nav.title', locale)}</h1>
+    <p class="page-sub">{t('nav.subtitle', locale)}</p>
+  </div>
+
+  <div class="section container">
+    <NavFilter locale={locale} categories={NAV_CATEGORIES.map((c) => ({ id: c.id, name: c.name }))} />
+
+    {NAV_CATEGORIES.map((cat) => (
+      <section class="category-block" data-cat-section={cat.id} aria-labelledby={`cat-${cat.id}`}>
+        <div class="category-head">
+          <span class="category-icon"><Icon name={cat.icon} /></span>
+          <h2 id={`cat-${cat.id}`}>{cat.name[locale]}</h2>
+          <span class="category-count">{cat.sites.length}</span>
+        </div>
+        <p class="category-desc">{cat.desc[locale]}</p>
+        <div class="grid-cards">
+          {cat.sites.map((s) => (
+            <SiteCard site={s} locale={locale} />
+          ))}
+        </div>
+      </section>
+    ))}
+  </div>
+</BaseLayout>

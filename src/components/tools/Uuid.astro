@@ -1,0 +1,142 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  output: t('tool.output', locale),
+  copy: t('tool.copy', locale),
+  copied: t('tool.copied', locale),
+  fail: t('tool.copyFail', locale),
+  clear: t('tool.clear', locale),
+  generate: locale === 'zh' ? '生成' : 'Generate',
+  type: locale === 'zh' ? '类型' : 'Type',
+  uuidV4: 'UUID v4',
+  shortId: locale === 'zh' ? '短 ID（有序）' : 'Short ID (sortable)',
+  count: locale === 'zh' ? '数量' : 'Count',
+  upper: locale === 'zh' ? '大写' : 'Uppercase',
+  nohyphen: locale === 'zh' ? '去连字符' : 'No hyphens',
+  quotes: locale === 'zh' ? '加引号' : 'Quote each',
+  note: locale === 'zh' ? '随机源为浏览器安全随机数' : 'Backed by the browser’s secure random source',
+};
+---
+
+<div class="tool-wrap" data-tool="uuid">
+  <div class="tool-bar">
+    <button type="button" class="btn btn-sm" data-action="generate">{L.generate}</button>
+    <span class="spacer"></span>
+    <label class="field">
+      {L.type}
+      <select data-type>
+        <option value="uuid">{L.uuidV4}</option>
+        <option value="short">{L.shortId}</option>
+      </select>
+    </label>
+    <label class="field">
+      {L.count}
+      <input type="number" data-count min="1" max="500" value="5" style="width: 72px;" />
+    </label>
+    <label class="field"><input type="checkbox" data-upper /> {L.upper}</label>
+    <label class="field"><input type="checkbox" data-nohyphen /> {L.nohyphen}</label>
+    <label class="field"><input type="checkbox" data-quotes /> {L.quotes}</label>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="clear">{L.clear}</button>
+  </div>
+
+  <div class="tool-io single">
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <span class="pane-label">{L.output}</span>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy="#uuid-out" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="uuid-out" class="tool-area" spellcheck="false" readonly></textarea>
+      <p class="tool-status" data-status data-kind="info" hidden></p>
+    </div>
+  </div>
+  <p class="search-hint" style="text-align: left; margin-top: 10px;">{L.note}</p>
+</div>
+
+<script>
+  import { bindCopy, clearStatus, trackUse } from '../../lib/tool-ui';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="uuid"]');
+  if (root) {
+    const out = root.querySelector<HTMLTextAreaElement>('#uuid-out');
+    const status = root.querySelector<HTMLElement>('[data-status]');
+    const typeSel = root.querySelector<HTMLSelectElement>('[data-type]');
+    const countInput = root.querySelector<HTMLInputElement>('[data-count]');
+    const upper = root.querySelector<HTMLInputElement>('[data-upper]');
+    const nohyphen = root.querySelector<HTMLInputElement>('[data-nohyphen]');
+    const quotes = root.querySelector<HTMLInputElement>('[data-quotes]');
+
+    const randomUuid = (): string => {
+      if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+      // 兼容无 randomUUID 的环境（如 http 非 localhost）
+      const bytes = crypto.getRandomValues(new Uint8Array(16));
+      bytes[6] = (bytes[6] & 0x0f) | 0x40;
+      bytes[8] = (bytes[8] & 0x3f) | 0x80;
+      const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+      return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+    };
+
+    const ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+    const base62 = (n: number, len: number): string => {
+      let s = '';
+      for (let i = 0; i < len; i++) {
+        s = ALPHABET[n % 62] + s;
+        n = Math.floor(n / 62);
+      }
+      return s;
+    };
+
+    /** 短 ID：8 位时间戳（可排序）+ 13 位随机，共 21 字符 */
+    const shortId = (): string => {
+      const ts = base62(Date.now(), 8);
+      let rand = '';
+      const bytes = crypto.getRandomValues(new Uint8Array(13));
+      for (const b of bytes) rand += ALPHABET[b % 62];
+      return ts + rand;
+    };
+
+    const generate = () => {
+      if (!out) return;
+      const count = Math.min(Math.max(Number(countInput?.value ?? 5) || 1, 1), 500);
+      const isShort = typeSel?.value === 'short';
+      const list: string[] = [];
+      for (let i = 0; i < count; i++) {
+        let id = isShort ? shortId() : randomUuid();
+        if (!isShort && nohyphen?.checked) id = id.replace(/-/g, '');
+        if (upper?.checked) id = id.toUpperCase();
+        if (quotes?.checked) id = `'${id}'`;
+        list.push(id);
+      }
+      out.value = list.join('\n');
+      if (status) {
+        status.hidden = false;
+        status.dataset.kind = 'info';
+        status.textContent = `${count} × ${isShort ? 'short-id' : 'uuid-v4'}`;
+      }
+      trackUse('uuid', isShort ? 'short' : 'v4');
+    };
+
+    root.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.action === 'generate') generate();
+        else if (out) {
+          out.value = '';
+          clearStatus(status);
+        }
+      });
+    });
+
+    // 页面加载即生成一批，开箱可用
+    generate();
+
+    root.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
+      bindCopy(btn, () => out?.value ?? '');
+    });
+  }
+</script>

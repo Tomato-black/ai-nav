@@ -1,0 +1,88 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import HomeSearch from '../../components/HomeSearch.astro';
+import SiteCard from '../../components/SiteCard.astro';
+import ToolCard from '../../components/ToolCard.astro';
+import Icon from '../../components/Icon.astro';
+import { NAV_CATEGORIES, NAV_SITE_COUNT } from '../../data/ai-nav';
+import { TOOLS, TOOL_COUNT } from '../../data/tools';
+import { t, statLine } from '../../i18n/ui';
+import { href, BASE } from '../../i18n/utils';
+import { SITE } from '../../config';
+
+const locale = 'en' as const;
+const featuredTools = TOOLS.filter((tl) => tl.featured);
+const stats = statLine(locale, NAV_CATEGORIES.length, NAV_SITE_COUNT, TOOL_COUNT);
+
+const site = Astro.site ?? new URL('https://tomato-black.github.io');
+const base = BASE;
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  name: SITE.name.en,
+  alternateName: SITE.name.zh,
+  url: new URL(`${base}en/`, site).href,
+  description: t('home.subtitle', locale),
+  inLanguage: 'en',
+  potentialAction: {
+    '@type': 'SearchAction',
+    target: {
+      '@type': 'EntryPoint',
+      urlTemplate: new URL(`${base}en/nav/?q={search_term_string}`, site).href,
+    },
+    'query-input': 'required name=search_term_string',
+  },
+};
+---
+
+<BaseLayout locale={locale} description={t('home.subtitle', locale)} active="home" jsonLd={jsonLd}>
+  <section class="hero container">
+    <h1>{t('home.title', locale)}</h1>
+    <p class="hero-sub">{t('home.subtitle', locale)}</p>
+    <HomeSearch locale={locale} />
+    <p class="stat-line">{stats}</p>
+  </section>
+
+  <section class="section container" aria-labelledby="home-dir">
+    <div class="section-head">
+      <h2 id="home-dir">{t('home.dir.title', locale)}</h2>
+      <a class="more-link" href={href('en/nav/')}>{t('home.dir.all', locale)}</a>
+    </div>
+    {NAV_CATEGORIES.map((cat) => {
+      const picks = [...cat.sites]
+        .sort((a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)))
+        .slice(0, 4);
+      return (
+        <div class="category-block">
+          <div class="category-head">
+            <span class="category-icon"><Icon name={cat.icon} /></span>
+            <h3>
+              <a href={`nav/?cat=${cat.id}`}>{cat.name[locale]}</a>
+            </h3>
+            <span class="category-count">{cat.sites.length}</span>
+          </div>
+          <div class="grid-cards">
+            {picks.map((s) => (
+              <SiteCard site={s} locale={locale} />
+            ))}
+          </div>
+        </div>
+      );
+    })}
+  </section>
+
+  <section class="section container" aria-labelledby="home-tools">
+    <div class="section-head">
+      <h2 id="home-tools">{t('home.tools.title', locale)}</h2>
+      <div>
+        <span class="section-desc">{t('home.tools.desc', locale)}</span>
+        <a class="more-link" href={href('en/tools/')}>{t('home.tools.all', locale)}</a>
+      </div>
+    </div>
+    <div class="grid-cards">
+      {featuredTools.map((tool) => (
+        <ToolCard tool={tool} locale={locale} />
+      ))}
+    </div>
+  </section>
+</BaseLayout>

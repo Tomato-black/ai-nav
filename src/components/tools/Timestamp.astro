@@ -1,0 +1,204 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  copy: t('tool.copy', locale),
+  copied: t('tool.copied', locale),
+  fail: t('tool.copyFail', locale),
+  now: locale === 'zh' ? '当前时间戳' : 'Current timestamp',
+  tsToDate: locale === 'zh' ? '时间戳 → 日期' : 'Timestamp → date',
+  dateToTs: locale === 'zh' ? '日期 → 时间戳' : 'Date → timestamp',
+  nowBtn: locale === 'zh' ? '取当前时间' : 'Use now',
+  tsPlaceholder: '1760000000 或 1760000000000',
+  local: locale === 'zh' ? '本地时间' : 'Local',
+  utc: 'UTC',
+  iso: 'ISO 8601',
+  seconds: locale === 'zh' ? '秒级' : 'Seconds',
+  millis: locale === 'zh' ? '毫秒级' : 'Milliseconds',
+  autoMs: locale === 'zh' ? '（自动识别秒 / 毫秒）' : '(auto-detects s / ms)',
+  bad: locale === 'zh' ? '请输入合法的 Unix 时间戳' : 'Enter a valid Unix timestamp',
+  badDate: locale === 'zh' ? '请选择或输入合法日期' : 'Enter a valid date',
+};
+---
+
+<div
+  class="tool-wrap"
+  data-tool="timestamp"
+  data-t-bad={L.bad}
+  data-t-baddate={L.badDate}
+  data-locale={locale}
+>
+  <div class="live-bar">
+    <span class="live-label">{L.now}</span>
+    <span class="live-value" data-live-ms>0</span>
+    <button type="button" class="btn btn-sm btn-secondary" data-copy-live data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+  </div>
+
+  <div class="form-grid">
+    <div class="form-card">
+      <h3>{L.tsToDate} <small style="font-weight: 400; color: var(--text-faint); font-size: 0.75rem;">{L.autoMs}</small></h3>
+      <div class="form-row">
+        <input type="text" data-ts inputmode="numeric" placeholder={L.tsPlaceholder} style="flex: 1; min-width: 180px;" />
+        <button type="button" class="btn btn-sm" data-action="ts-now">{L.nowBtn}</button>
+      </div>
+      <div class="form-out" data-ts-out hidden></div>
+    </div>
+
+    <div class="form-card">
+      <h3>{L.dateToTs}</h3>
+      <div class="form-row">
+        <input type="datetime-local" data-dt style="flex: 1; min-width: 180px;" />
+        <button type="button" class="btn btn-sm" data-action="dt-now">{L.nowBtn}</button>
+      </div>
+      <div class="form-out" data-dt-out hidden></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  import { setStatus, trackUse } from '../../lib/tool-ui';
+  import { copyText } from '../../lib/dom';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="timestamp"]');
+  if (root) {
+    const locale = root.dataset.locale === 'en' ? 'en' : 'zh';
+    const W = {
+      local: locale === 'en' ? 'Local' : '本地时间',
+      utc: 'UTC',
+      iso: 'ISO 8601',
+      seconds: locale === 'en' ? 'Seconds' : '秒级',
+      millis: locale === 'en' ? 'Milliseconds' : '毫秒级',
+      bad: root.dataset.tBad ?? '',
+      badDate: root.dataset.tBadDate ?? '',
+    };
+    const dtFmt = new Intl.DateTimeFormat(
+      locale === 'en' ? 'en-GB' : 'zh-CN',
+      { dateStyle: 'medium', timeStyle: 'medium' },
+    );
+
+    const live = root.querySelector<HTMLElement>('[data-live-ms]');
+    const tick = () => {
+      if (live) live.textContent = String(Date.now());
+    };
+    tick();
+    window.setInterval(tick, 1000);
+
+    const copyLive = root.querySelector<HTMLButtonElement>('[data-copy-live]');
+    if (copyLive) {
+      const label = copyLive.textContent ?? '';
+      copyLive.addEventListener('click', () => {
+        void copyText(live?.textContent ?? '').then((ok) => {
+          copyLive.textContent = ok ? (copyLive.dataset.copied ?? '✓') : (copyLive.dataset.fail ?? '✗');
+          window.setTimeout(() => (copyLive.textContent = label), 1600);
+        });
+      });
+    }
+
+    // 时间戳 → 日期
+    const tsInput = root.querySelector<HTMLInputElement>('[data-ts]');
+    const tsOut = root.querySelector<HTMLElement>('[data-ts-out]');
+    const renderTs = () => {
+      if (!tsOut) return;
+      const raw = (tsInput?.value ?? '').trim();
+      if (!raw) {
+        tsOut.hidden = true;
+        return;
+      }
+      const n = Number(raw);
+      if (!Number.isFinite(n) || String(n) !== raw.replace(/^0+/, '') || raw === '') {
+        tsOut.hidden = true;
+        setStatus(statusEl(), 'error', W.bad);
+        return;
+      }
+      const ms = n > 1e12 ? n : n * 1000; // 1e12 ms ≈ 2001-09-09，早于它的毫秒戳会被当秒处理（罕见）
+      const d = new Date(ms);
+      if (Number.isNaN(d.getTime())) {
+        tsOut.hidden = true;
+        setStatus(statusEl(), 'error', W.bad);
+        return;
+      }
+      tsOut.hidden = false;
+      tsOut.innerHTML = '';
+      const rows: [string, string][] = [
+        [W.local, dtFmt.format(d)],
+        [W.utc, `${d.toISOString().replace('T', ' ').slice(0, 19)} UTC`],
+        [W.iso, d.toISOString()],
+        [W.millis, String(d.getTime())],
+      ];
+      for (const [k, v] of rows) {
+        const div = document.createElement('div');
+        const b = document.createElement('b');
+        b.textContent = `${k}: `;
+        div.append(b, document.createTextNode(v));
+        tsOut.append(div);
+      }
+      trackUse('timestamp', 'ts-to-date');
+    };
+    tsInput?.addEventListener('input', renderTs);
+
+    // 日期 → 时间戳
+    const dtInput = root.querySelector<HTMLInputElement>('[data-dt]');
+    const dtOut = root.querySelector<HTMLElement>('[data-dt-out]');
+    const renderDt = () => {
+      if (!dtOut) return;
+      const v = dtInput?.value ?? '';
+      if (!v) {
+        dtOut.hidden = true;
+        return;
+      }
+      const d = new Date(v);
+      if (Number.isNaN(d.getTime())) {
+        dtOut.hidden = true;
+        setStatus(statusEl(), 'error', W.badDate);
+        return;
+      }
+      dtOut.hidden = false;
+      dtOut.innerHTML = '';
+      const rows: [string, string][] = [
+        [W.seconds, String(Math.floor(d.getTime() / 1000))],
+        [W.millis, String(d.getTime())],
+        [W.iso, d.toISOString()],
+      ];
+      for (const [k, v2] of rows) {
+        const div = document.createElement('div');
+        const b = document.createElement('b');
+        b.textContent = `${k}: `;
+        div.append(b, document.createTextNode(v2));
+        dtOut.append(div);
+      }
+      trackUse('timestamp', 'date-to-ts');
+    };
+    dtInput?.addEventListener('input', renderDt);
+
+    root.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const now = new Date();
+        if (btn.dataset.action === 'ts-now' && tsInput) {
+          tsInput.value = String(Math.floor(now.getTime() / 1000));
+          renderTs();
+        } else if (btn.dataset.action === 'dt-now' && dtInput) {
+          const pad = (x: number) => String(x).padStart(2, '0');
+          dtInput.value = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+          renderDt();
+        }
+      });
+    });
+
+    function statusEl(): HTMLElement | null {
+      // 时间戳卡片没有独立状态行，借用一个隐藏的全局状态元素
+      let el = root?.querySelector<HTMLElement>('[data-status]') ?? null;
+      if (!el) {
+        el = document.createElement('p');
+        el.className = 'tool-status';
+        el.hidden = true;
+        el.setAttribute('data-status', '');
+        root?.querySelector('.form-grid')?.prepend(el);
+      }
+      return el;
+    }
+  }
+</script>

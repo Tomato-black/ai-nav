@@ -1,0 +1,88 @@
+---
+/**
+ * 唯一布局：meta / canonical / hreflang / JSON-LD / 主题 / GA 的汇聚点。
+ */
+import '../styles/global.css';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+import Analytics from '../components/Analytics.astro';
+import JsonLd from '../components/JsonLd.astro';
+import { t } from '../i18n/ui';
+import type { Locale } from '../i18n/ui';
+import { altPath, BASE } from '../i18n/utils';
+import { SITE } from '../config';
+
+interface Props {
+  locale: Locale;
+  /** 页面标题（不含站名后缀；首页传空串） */
+  title?: string;
+  description: string;
+  /** meta keywords（工具页传） */
+  keywords?: string;
+  /** 页面级 JSON-LD 数据 */
+  jsonLd?: Record<string, unknown> | Record<string, unknown>[];
+  active?: 'home' | 'dir' | 'tools' | 'about';
+}
+
+const { locale, title = '', description, keywords, jsonLd, active } = Astro.props;
+
+const siteName = SITE.name[locale];
+const fullTitle = title ? `${title} · ${siteName}` : `${siteName} — ${t('home.subtitle', locale)}`;
+// 统一尾斜杠，与 GitHub Pages 目录式 URL 一致，避免 canonical 双份
+let path = Astro.url.pathname;
+if (!path.endsWith('/')) path += '/';
+const site = Astro.site ?? new URL('https://tomato-black.github.io');
+const canonical = new URL(path, site).href;
+const zhUrl = new URL(altPath(path, 'zh'), site).href;
+const enUrl = new URL(altPath(path, 'en'), site).href;
+const base = BASE;
+---
+
+<!doctype html>
+<html lang={locale}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    {keywords && <meta name="keywords" content={keywords} />}
+    <link rel="canonical" href={canonical} />
+    <link rel="alternate" hreflang="zh-CN" href={zhUrl} />
+    <link rel="alternate" hreflang="en" href={enUrl} />
+    <link rel="alternate" hreflang="x-default" href={zhUrl} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={siteName} />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:locale" content={locale === 'zh' ? 'zh_CN' : 'en_US'} />
+    <meta property="og:locale:alternate" content={locale === 'zh' ? 'en_US' : 'zh_CN'} />
+    <meta name="twitter:card" content="summary" />
+    <meta name="theme-color" content="#f5f7f7" />
+    <link rel="icon" type="image/svg+xml" href={`${base}favicon.svg`} />
+    <link rel="sitemap" href={`${base}sitemap-index.xml`} />
+    <script is:inline>
+      // 主题初始化：同步执行防止闪烁（闪白）
+      (function () {
+        var theme;
+        try {
+          theme = localStorage.getItem('theme');
+        } catch (e) { /* ignore */ }
+        var dark = theme
+          ? theme === 'dark'
+          : window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      })();
+    </script>
+    {jsonLd && <JsonLd data={jsonLd} />}
+    <Analytics />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">{t('header.skip', locale)}</a>
+    <Header locale={locale} active={active} />
+    <main id="main">
+      <slot />
+    </main>
+    <Footer locale={locale} />
+  </body>
+</html>

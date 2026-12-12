@@ -1,0 +1,48 @@
+---
+import Icon from './Icon.astro';
+import { t } from '../i18n/ui';
+import type { Locale } from '../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+---
+
+<button
+  type="button"
+  class="icon-btn theme-toggle"
+  aria-label={t('theme.toggle', locale)}
+  title={t('theme.toggle', locale)}
+>
+  <Icon name="sun" class="icon-sun" />
+  <Icon name="moon" class="icon-moon" />
+</button>
+
+<style>
+  .theme-toggle :global(.icon-sun) {
+    display: none;
+  }
+  .theme-toggle :global(.icon-moon) {
+    display: block;
+  }
+  :global([data-theme='dark']) .theme-toggle :global(.icon-sun) {
+    display: block;
+  }
+  :global([data-theme='dark']) .theme-toggle :global(.icon-moon) {
+    display: none;
+  }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLButtonElement>('.theme-toggle').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const root = document.documentElement;
+      const next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+      root.dataset.theme = next;
+      try {
+        localStorage.setItem('theme', next);
+      } catch { /* 隐私模式下忽略 */ }
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) meta.setAttribute('content', next === 'dark' ? '#0c1417' : '#f5f7f7');
+    });
+  });
+</script>

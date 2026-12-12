@@ -1,0 +1,157 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  input: t('tool.input', locale),
+  copy: t('tool.copy', locale),
+  copied: t('tool.copied', locale),
+  fail: t('tool.copyFail', locale),
+  clear: t('tool.clear', locale),
+  example: t('tool.example', locale),
+  chars: locale === 'zh' ? '字符数' : 'Characters',
+  cjk: locale === 'zh' ? '中文字符' : 'CJK characters',
+  words: locale === 'zh' ? '英文词数' : 'English words',
+  tokens: locale === 'zh' ? '估算 tokens' : 'Estimated tokens',
+  context: locale === 'zh' ? '上下文窗口' : 'Context window',
+  fill: locale === 'zh' ? '窗口占用' : 'Window usage',
+  note: locale === 'zh'
+    ? '启发式估算（中文 ≈ 0.7 token/字，英文 ≈ 1.3 token/词），与精确 tokenizer 可能有 ±10% 偏差'
+    : 'Heuristic estimate (CJK ≈ 0.7 token/char, English ≈ 1.3 token/word); expect ±10% drift vs. an exact tokenizer',
+};
+
+const CONTEXTS = [8, 32, 128, 200, 1000];
+---
+
+<div class="tool-wrap" data-tool="token-counter" data-locale={locale}>
+  <div class="tool-bar">
+    <span class="field" style="color: var(--text-faint);">{locale === 'zh' ? '输入即计算' : 'Counted as you type'}</span>
+    <span class="spacer"></span>
+    <label class="field">
+      {L.context}
+      <select data-ctx>
+        {CONTEXTS.map((k) => (
+          <option value={k} selected={k === 128}>{k}k</option>
+        ))}
+      </select>
+    </label>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="example">{L.example}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="clear">{L.clear}</button>
+  </div>
+
+  <div class="tool-io single">
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="tc-in">{L.input}</label>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy="#tc-in" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="tc-in" class="tool-area" spellcheck="false" placeholder={locale === 'zh' ? '粘贴提示词或文档…' : 'Paste your prompt or document…'}></textarea>
+    </div>
+  </div>
+
+  <div class="tool-results" style="margin-top: 14px;">
+    <div class="result-row">
+      <span class="result-label" style="width: 96px;">{L.chars}</span>
+      <span class="result-value" data-v-chars>0</span>
+    </div>
+    <div class="result-row">
+      <span class="result-label" style="width: 96px;">{L.cjk}</span>
+      <span class="result-value" data-v-cjk>0</span>
+    </div>
+    <div class="result-row">
+      <span class="result-label" style="width: 96px;">{L.words}</span>
+      <span class="result-value" data-v-words>0</span>
+    </div>
+    <div class="result-row">
+      <span class="result-label" style="width: 96px;">{L.tokens}</span>
+      <span class="result-value" data-v-tokens style="color: var(--accent); font-weight: 700; font-size: 1rem;">0</span>
+      <button type="button" class="btn btn-sm btn-secondary" data-copy-tokens data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+    </div>
+    <div class="result-row">
+      <span class="result-label" style="width: 96px;">{L.fill}</span>
+      <span class="result-value" data-v-fill>—</span>
+    </div>
+  </div>
+  <p class="search-hint" style="text-align: left; margin-top: 10px;">{L.note}</p>
+</div>
+
+<script>
+  import { bindCopy, trackUse } from '../../lib/tool-ui';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="token-counter"]');
+  if (root) {
+    const input = root.querySelector<HTMLTextAreaElement>('#tc-in');
+    const ctxSel = root.querySelector<HTMLSelectElement>('[data-ctx]');
+    const el = {
+      chars: root.querySelector<HTMLElement>('[data-v-chars]'),
+      cjk: root.querySelector<HTMLElement>('[data-v-cjk]'),
+      words: root.querySelector<HTMLElement>('[data-v-words]'),
+      tokens: root.querySelector<HTMLElement>('[data-v-tokens]'),
+      fill: root.querySelector<HTMLElement>('[data-v-fill]'),
+    };
+
+    const count = () => {
+      if (!input) return;
+      const text = input.value;
+      const cjkChars = (text.match(/[㐀-䶿一-鿿豈-﫿぀-ヿ가-힯]/g) ?? []).length;
+      const noCjk = text.replace(/[㐀-䶿一-鿿豈-﫿぀-ヿ가-힯]/g, ' ');
+      const words = (noCjk.match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g) ?? []).length;
+      // 估算：中文 0.7 token/字，英文词 1.3 token/词，其余符号约 0.4 token/字符
+      const otherChars = noCjk.replace(/[A-Za-z0-9]+/g, '').replace(/\s+/g, ' ');
+      const other = otherChars.replace(/\s/g, '').length;
+      const tokens = Math.round(cjkChars * 0.7 + words * 1.3 + other * 0.4);
+
+      if (el.chars) el.chars.textContent = String(text.length);
+      if (el.cjk) el.cjk.textContent = String(cjkChars);
+      if (el.words) el.words.textContent = String(words);
+      if (el.tokens) el.tokens.textContent = String(tokens);
+      const ctxK = Number(ctxSel?.value ?? 128);
+      const pct = ctxK > 0 ? (tokens / (ctxK * 1000)) * 100 : 0;
+      if (el.fill) {
+        el.fill.textContent = pct >= 100
+          ? `${pct.toFixed(0)}% ⚠`
+          : `${pct < 1 ? pct.toFixed(2) : pct.toFixed(1)}% / ${ctxK}k`;
+      }
+    };
+
+    let debounce = 0;
+    input?.addEventListener('input', () => {
+      window.clearTimeout(debounce);
+      debounce = window.setTimeout(() => {
+        count();
+        trackUse('token-counter', 'count');
+      }, 200);
+    });
+    ctxSel?.addEventListener('change', count);
+
+    root.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!input) return;
+        if (btn.dataset.action === 'example') {
+          input.value = [
+            '你是一名资深中文编辑，请润色以下文章：',
+            '大语言模型（LLM）通过预测下一个 token 来生成文本。',
+            'The quick brown fox jumps over the lazy dog.',
+            'Token 计费通常按输入与输出分别计价，了解用量有助于控制成本。',
+          ].join('\n');
+        } else {
+          input.value = '';
+        }
+        count();
+      });
+    });
+
+    const copyTokens = root.querySelector<HTMLButtonElement>('[data-copy-tokens]');
+    if (copyTokens) bindCopy(copyTokens, () => el.tokens?.textContent ?? '');
+    root.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
+      bindCopy(btn, () => input?.value ?? '');
+    });
+
+    count();
+  }
+</script>

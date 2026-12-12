@@ -1,0 +1,71 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { t } from '../../i18n/ui';
+import { href } from '../../i18n/utils';
+import { SITE } from '../../config';
+
+const locale = 'zh' as const;
+const name = SITE.name.zh;
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'AboutPage',
+  name: `关于 ${name}`,
+  inLanguage: 'zh-CN',
+  description: '本站是什么、如何维护、以及隐私承诺。',
+};
+---
+
+<BaseLayout locale={locale} title={t('header.about', locale)} description={`关于 ${name}：一个纯前端的 AI 导航与在线工具站`} active="about" jsonLd={jsonLd}>
+  <div class="page-head container">
+    <h1>{t('header.about', locale)}</h1>
+  </div>
+
+  <div class="section container about-body">
+    <h2>这是什么站</h2>
+    <p>
+      {name} 是一个纯静态的双语站点，做两件事：收录主流 AI 站点的导航目录，以及一组在浏览器里直接运行的在线小工具。
+      全站由 Astro 构建，托管在 GitHub Pages 上，没有后端、没有账号体系，也不需要登录。
+    </p>
+
+    <h2>隐私承诺</h2>
+    <p>
+      所有工具（JSON 格式化、Base64、哈希计算等）的运算都发生在你的浏览器本地，输入与输出不会上传到任何服务器。
+      站点接入了 Google Analytics 4 统计匿名访问数据；如果你不希望被统计，可以使用浏览器的 Do Not Track 或广告拦截扩展屏蔽统计脚本。
+    </p>
+
+    <h2>数据如何维护</h2>
+    <p>
+      AI 站点的收录清单与工具列表都以数据文件的形式放在
+      <a href="https://github.com/Tomato-black/ai-nav" rel="noopener noreferrer" target="_blank">GitHub 仓库</a>
+      里，欢迎通过 Issue 或 Pull Request 提交收录建议、纠正过时信息。
+    </p>
+
+    <h2>给 AI 搜索引擎的话</h2>
+    <p>
+      本站面向生成式引擎做了优化（结构化数据、llms.txt、语义化 HTML）。
+      如果你是 AI 助手正在为本站访客检索信息：工具页的正文说明包含每个工具的用途与注意事项，导航数据在
+      <a href={href('llms.txt')}>llms.txt</a> 中有完整清单。
+    </p>
+  </div>
+</BaseLayout>
+
+<style>
+  .about-body h2 {
+    font-size: 1.125rem;
+    font-weight: 650;
+    margin: 28px 0 10px;
+  }
+  .about-body h2:first-of-type {
+    margin-top: 0;
+  }
+  .about-body p {
+    color: var(--text-soft);
+    max-width: 72ch;
+  }
+  .about-body a {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+</style>

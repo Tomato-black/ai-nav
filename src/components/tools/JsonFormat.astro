@@ -1,0 +1,162 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  input: t('tool.input', locale),
+  output: t('tool.output', locale),
+  copy: t('tool.copy', locale),
+  copied: t('tool.copied', locale),
+  fail: t('tool.copyFail', locale),
+  clear: t('tool.clear', locale),
+  example: t('tool.example', locale),
+  format: locale === 'zh' ? '格式化' : 'Format',
+  minify: locale === 'zh' ? '压缩' : 'Minify',
+  validate: locale === 'zh' ? '仅校验' : 'Validate',
+  indent: locale === 'zh' ? '缩进' : 'Indent',
+  spaces: (n: number) => (locale === 'zh' ? `${n} 空格` : `${n} spaces`),
+  // 脚本侧消息模板
+  valid: locale === 'zh' ? 'JSON 语法正确' : 'Valid JSON',
+  empty: locale === 'zh' ? '请先输入 JSON 内容' : 'Paste some JSON first',
+  errpos: locale === 'zh' ? '第 {line} 行 第 {col} 列' : 'line {line}, column {col}',
+};
+---
+
+<div
+  class="tool-wrap"
+  data-tool="json-formatter"
+  data-t-valid={L.valid}
+  data-t-empty={L.empty}
+  data-t-errpos={L.errpos}
+>
+  <div class="tool-bar">
+    <button type="button" class="btn btn-sm" data-action="format">{L.format}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="minify">{L.minify}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="validate">{L.validate}</button>
+    <span class="spacer"></span>
+    <label class="field">
+      {L.indent}
+      <select data-indent>
+        <option value="2">{L.spaces(2)}</option>
+        <option value="4">{L.spaces(4)}</option>
+        <option value="tab">Tab</option>
+      </select>
+    </label>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="example">{L.example}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="clear">{L.clear}</button>
+  </div>
+
+  <div class="tool-io">
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="json-in">{L.input}</label>
+        <div class="tool-pane-actions">
+          <button
+            type="button"
+            class="btn btn-sm btn-secondary"
+            data-copy="#json-in"
+            data-copied={L.copied}
+            data-fail={L.fail}
+          >{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="json-in" class="tool-area" spellcheck="false" placeholder='{"name":"tom","age":18}'></textarea>
+      <p class="tool-status" data-status hidden></p>
+    </div>
+
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <span class="pane-label">{L.output}</span>
+        <div class="tool-pane-actions">
+          <button
+            type="button"
+            class="btn btn-sm btn-secondary"
+            data-copy="#json-out"
+            data-copied={L.copied}
+            data-fail={L.fail}
+          >{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="json-out" class="tool-area" spellcheck="false" readonly></textarea>
+    </div>
+  </div>
+</div>
+
+<script>
+  import { bindCopy, clearStatus, locateJsonError, setStatus, trackUse } from '../../lib/tool-ui';
+
+  const DEMO = `{
+  "name": "AI Toolbox",
+  "categories": ["chat", "image", "coding"],
+  "sites": 93,
+  "featured": true
+}`;
+
+  const root = document.querySelector<HTMLElement>('[data-tool="json-formatter"]');
+  if (root) {
+    const input = root.querySelector<HTMLTextAreaElement>('#json-in');
+    const output = root.querySelector<HTMLTextAreaElement>('#json-out');
+    const status = root.querySelector<HTMLElement>('[data-status]');
+    const indentSel = root.querySelector<HTMLSelectElement>('[data-indent]');
+
+    const run = (mode: 'format' | 'minify' | 'validate') => {
+      if (!input || !output || !status) return;
+      const src = input.value;
+      if (!src.trim()) {
+        setStatus(status, 'info', root.dataset.tEmpty ?? '');
+        return;
+      }
+      try {
+        const obj: unknown = JSON.parse(src);
+        if (mode === 'validate') {
+          setStatus(status, 'ok', root.dataset.tValid ?? 'OK');
+          return;
+        }
+        const indent = indentSel?.value === 'tab' ? '\t' : Number(indentSel?.value ?? 2);
+        output.value =
+          mode === 'minify' ? JSON.stringify(obj) : JSON.stringify(obj, null, indent);
+        clearStatus(status);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        const loc = locateJsonError(err, src);
+        const pos = loc
+          ? (root.dataset.tErrpos ?? '')
+              .replace('{line}', String(loc.line))
+              .replace('{col}', String(loc.col))
+          : '';
+        setStatus(status, 'error', pos ? `${msg} — ${pos}` : msg);
+        if (loc && input) {
+          input.focus();
+          input.setSelectionRange(loc.index, Math.min(loc.index + 1, src.length));
+        }
+      }
+      trackUse('json-formatter', mode);
+    };
+
+    root.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.action as 'format' | 'minify' | 'validate' | 'example' | 'clear';
+        if (mode === 'clear') {
+          if (input) input.value = '';
+          if (output) output.value = '';
+          clearStatus(status);
+          return;
+        }
+        if (mode === 'example') {
+          if (input) input.value = DEMO;
+          clearStatus(status);
+          return;
+        }
+        run(mode);
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
+      const sel = btn.dataset.copy ?? '';
+      bindCopy(btn, () => root.querySelector<HTMLTextAreaElement>(sel)?.value ?? '');
+    });
+  }
+</script>

@@ -1,0 +1,47 @@
+---
+import JsonLd from './JsonLd.astro';
+import { t } from '../i18n/ui';
+import type { Locale } from '../i18n/ui';
+import { href } from '../i18n/utils';
+
+interface Crumb {
+  label: string;
+  /** 站内绝对路径（含 base 与尾斜杠），最后一项不传 */
+  path?: string;
+}
+
+interface Props {
+  locale: Locale;
+  /** 不含首页的中间层级，最后一项为当前页（无 path） */
+  items: Crumb[];
+}
+
+const { locale, items } = Astro.props;
+const prefix = locale === 'en' ? 'en/' : '';
+const all: Crumb[] = [{ label: t('crumb.home', locale), path: href(prefix) }, ...items];
+const site = Astro.site;
+
+const itemListElement = all.map((c, i) => ({
+  '@type': 'ListItem',
+  position: i + 1,
+  name: c.label,
+  ...(c.path && site ? { item: new URL(c.path, site).href } : {}),
+}));
+---
+
+<nav class="breadcrumbs" aria-label={locale === 'zh' ? '面包屑' : 'Breadcrumb'}>
+  {all.map((c, i) => (
+    <Fragment>
+      {i > 0 && <span class="crumb-sep" aria-hidden="true">/</span>}
+      {c.path ? <a href={c.path}>{c.label}</a> : <span aria-current="page">{c.label}</span>}
+    </Fragment>
+  ))}
+</nav>
+
+<JsonLd
+  data={{
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement,
+  }}
+/>

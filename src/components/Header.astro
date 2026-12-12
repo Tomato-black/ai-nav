@@ -1,0 +1,94 @@
+---
+import Icon from './Icon.astro';
+import ThemeToggle from './ThemeToggle.astro';
+import LanguageSwitcher from './LanguageSwitcher.astro';
+import { t } from '../i18n/ui';
+import type { Locale } from '../i18n/ui';
+import { href } from '../i18n/utils';
+import { SITE } from '../config';
+
+interface Props {
+  locale: Locale;
+  active?: 'home' | 'dir' | 'tools' | 'about';
+}
+
+const { locale, active } = Astro.props;
+const prefix = locale === 'en' ? 'en/' : '';
+const links: { path: string; key: Parameters<typeof t>[0]; match: string }[] = [
+  { path: href(`${prefix}nav/`), key: 'header.dir', match: 'dir' },
+  { path: href(`${prefix}tools/`), key: 'header.tools', match: 'tools' },
+  { path: href(`${prefix}about/`), key: 'header.about', match: 'about' },
+];
+const homeHref = href(prefix);
+const brandName = SITE.name[locale];
+---
+
+<header class="site-header">
+  <div class="container">
+    <a class="brand" href={homeHref}>
+      <svg viewBox="0 0 64 64" aria-hidden="true">
+        <rect width="64" height="64" rx="14" fill="var(--accent)"/>
+        <path
+          d="M32 12 L37.2 26.8 L52 32 L37.2 37.2 L32 52 L26.8 37.2 L12 32 L26.8 26.8 Z"
+          fill="var(--bg-card)"
+        />
+      </svg>
+      {brandName}
+    </a>
+
+    <nav class="main-nav" aria-label={brandName}>
+      {links.map((l) => (
+        <a href={l.path} aria-current={active === l.match ? 'page' : undefined}>{t(l.key, locale)}</a>
+      ))}
+    </nav>
+
+    <div class="header-actions">
+      <LanguageSwitcher locale={locale} />
+      <ThemeToggle locale={locale} />
+      <button type="button" class="icon-btn menu-btn" aria-expanded="false" aria-controls="mobile-nav" aria-label={t('header.menu', locale) ?? ''}>
+        <Icon name="menu" class="icon-menu" />
+        <Icon name="close" class="icon-close" />
+      </button>
+    </div>
+  </div>
+
+  <nav class="mobile-nav" id="mobile-nav" hidden aria-label={brandName}>
+    <ul>
+      <li><a href={homeHref}>{t('crumb.home', locale)}</a></li>
+      {links.map((l) => (
+        <li><a href={l.path} aria-current={active === l.match ? 'page' : undefined}>{t(l.key, locale)}</a></li>
+      ))}
+    </ul>
+  </nav>
+</header>
+
+<style>
+  .menu-btn :global(.icon-close) {
+    display: none;
+  }
+  .menu-btn[aria-expanded='true'] :global(.icon-menu) {
+    display: none;
+  }
+  .menu-btn[aria-expanded='true'] :global(.icon-close) {
+    display: block;
+  }
+</style>
+
+<script>
+  const btn = document.querySelector<HTMLButtonElement>('.menu-btn');
+  const nav = document.getElementById('mobile-nav');
+  if (btn && nav) {
+    btn.addEventListener('click', () => {
+      const open = btn.getAttribute('aria-expanded') === 'true';
+      btn.setAttribute('aria-expanded', String(!open));
+      nav.hidden = open;
+    });
+    // 点击菜单内链接后自动收起
+    nav.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).closest('a')) {
+        nav.hidden = true;
+        btn.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+</script>

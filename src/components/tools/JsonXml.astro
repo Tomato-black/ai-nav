@@ -1,0 +1,130 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  copy: t('tool.copy', locale),
+  copied: t('tool.copied', locale),
+  fail: t('tool.copyFail', locale),
+  clear: t('tool.clear', locale),
+  example: t('tool.example', locale),
+  toXml: 'JSON → XML',
+  toJson: 'XML → JSON',
+  jsonPane: 'JSON',
+  xmlPane: 'XML',
+  rootName: locale === 'zh' ? '根元素名' : 'Root element',
+  empty: locale === 'zh' ? '请先在对应一侧输入内容' : 'Enter content on one side first',
+  convNote: locale === 'zh'
+    ? '约定：@ 开头的键 → 属性；#text → 文本；重复键 → 数组'
+    : 'Conventions: keys starting with @ → attributes; #text → text; repeated keys → arrays',
+};
+---
+
+<div class="tool-wrap" data-tool="json-xml" data-t-empty={L.empty}>
+  <div class="tool-bar">
+    <button type="button" class="btn btn-sm" data-action="to-xml">{L.toXml}</button>
+    <button type="button" class="btn btn-sm" data-action="to-json">{L.toJson}</button>
+    <span class="spacer"></span>
+    <label class="field">
+      {L.rootName}
+      <input type="text" data-root value="root" style="width: 100px;" />
+    </label>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="example">{L.example}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="clear">{L.clear}</button>
+  </div>
+
+  <div class="tool-io">
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="jx-json">{L.jsonPane}</label>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy="#jx-json" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="jx-json" class="tool-area" spellcheck="false" placeholder='{"name":"tom","@id":"1","skills":["js","xml"]}'></textarea>
+    </div>
+
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="jx-xml">{L.xmlPane}</label>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy="#jx-xml" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="jx-xml" class="tool-area" spellcheck="false" placeholder="<root>&#10;  <name>tom</name>&#10;  <skills>js</skills>&#10;</root>"></textarea>
+    </div>
+  </div>
+  <p class="tool-status" data-status data-kind="info" hidden style="border-radius: var(--r-card);"></p>
+  <p class="search-hint" style="text-align: left; margin-top: 8px;">{L.convNote}</p>
+</div>
+
+<script>
+  import { bindCopy, clearStatus, setStatus, trackUse } from '../../lib/tool-ui';
+  import { jsonToXml, xmlToJson } from '../../lib/xml';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="json-xml"]');
+  if (root) {
+    const jsonEl = root.querySelector<HTMLTextAreaElement>('#jx-json');
+    const xmlEl = root.querySelector<HTMLTextAreaElement>('#jx-xml');
+    const status = root.querySelector<HTMLElement>('[data-status]');
+    const rootInput = root.querySelector<HTMLInputElement>('[data-root]');
+
+    const toXml = () => {
+      if (!jsonEl || !xmlEl || !status) return;
+      const src = jsonEl.value;
+      if (!src.trim()) {
+        setStatus(status, 'info', root.dataset.tEmpty ?? '');
+        return;
+      }
+      try {
+        const obj: unknown = JSON.parse(src);
+        xmlEl.value = jsonToXml(obj, rootInput?.value?.trim() || 'root');
+        clearStatus(status);
+        trackUse('json-xml', 'to-xml');
+      } catch (err) {
+        setStatus(status, 'error', err instanceof Error ? err.message : String(err));
+      }
+    };
+
+    const toJson = () => {
+      if (!jsonEl || !xmlEl || !status) return;
+      const src = xmlEl.value;
+      if (!src.trim()) {
+        setStatus(status, 'info', root.dataset.tEmpty ?? '');
+        return;
+      }
+      try {
+        const obj: unknown = xmlToJson(src);
+        jsonEl.value = JSON.stringify(obj, null, 2);
+        clearStatus(status);
+        trackUse('json-xml', 'to-json');
+      } catch (err) {
+        setStatus(status, 'error', err instanceof Error ? err.message : String(err));
+      }
+    };
+
+    root.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.action;
+        if (mode === 'to-xml') toXml();
+        else if (mode === 'to-json') toJson();
+        else if (mode === 'clear') {
+          if (jsonEl) jsonEl.value = '';
+          if (xmlEl) xmlEl.value = '';
+          clearStatus(status);
+        } else if (mode === 'example' && jsonEl) {
+          jsonEl.value = `{\n  "name": "tom",\n  "@id": "1",\n  "skills": ["js", "xml"],\n  "address": { "city": "上海" }\n}`;
+          toXml();
+        }
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
+      const sel = btn.dataset.copy ?? '';
+      bindCopy(btn, () => root.querySelector<HTMLTextAreaElement>(sel)?.value ?? '');
+    });
+  }
+</script>

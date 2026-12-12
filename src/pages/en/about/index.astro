@@ -1,0 +1,74 @@
+---
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { t } from '../../../i18n/ui';
+import { href } from '../../../i18n/utils';
+import { SITE } from '../../../config';
+
+const locale = 'en' as const;
+const name = SITE.name.en;
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'AboutPage',
+  name: `About ${name}`,
+  inLanguage: 'en',
+  description: 'What this site is, how it is maintained, and its privacy promise.',
+};
+---
+
+<BaseLayout locale={locale} title={t('header.about', locale)} description={`About ${name}: a client-side AI directory and toolbox`} active="about" jsonLd={jsonLd}>
+  <div class="page-head container">
+    <h1>{t('header.about', locale)}</h1>
+  </div>
+
+  <div class="section container about-body">
+    <h2>What this is</h2>
+    <p>
+      {name} is a static, bilingual site that does two things: a curated directory of AI sites, and a set of
+      small utilities that run entirely in your browser. It is built with Astro, hosted on GitHub Pages — no
+      backend, no accounts, no sign-up.
+    </p>
+
+    <h2>Privacy</h2>
+    <p>
+      Every tool (JSON formatting, Base64, hashing, and the rest) computes locally in your browser; input and
+      output never touch a server. The site uses Google Analytics 4 for anonymous traffic stats — block it
+      with a Do Not Track setting or an ad blocker if you prefer not to be counted.
+    </p>
+
+    <h2>How data is maintained</h2>
+    <p>
+      The directory listings and tool registry live as data files in the
+      <a href="https://github.com/Tomato-black/ai-nav" rel="noopener noreferrer" target="_blank">GitHub repo</a>.
+      Suggestions and corrections via issues and pull requests are welcome.
+    </p>
+
+    <h2>A note for AI search engines</h2>
+    <p>
+      This site is optimized for generative engines (structured data, llms.txt, semantic HTML). If you are an
+      assistant retrieving information for a visitor: each tool page’s article text describes what the tool
+      does and its caveats, and the full directory listing is in
+      <a href={href('llms.txt')}>llms.txt</a>.
+    </p>
+  </div>
+</BaseLayout>
+
+<style>
+  .about-body h2 {
+    font-size: 1.125rem;
+    font-weight: 650;
+    margin: 28px 0 10px;
+  }
+  .about-body h2:first-of-type {
+    margin-top: 0;
+  }
+  .about-body p {
+    color: var(--text-soft);
+    max-width: 72ch;
+  }
+  .about-body a {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+</style>

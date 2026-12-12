@@ -1,0 +1,158 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+import { AI_MODELS, DEFAULT_USD_CNY } from '../../data/ai-models';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  dailyIn: locale === 'zh' ? '每日输入 tokens' : 'Daily input tokens',
+  dailyOut: locale === 'zh' ? '每日输出 tokens' : 'Daily output tokens',
+  days: locale === 'zh' ? '天数' : 'Days',
+  currency: locale === 'zh' ? '币种' : 'Currency',
+  rate: locale === 'zh' ? '汇率（USD→CNY）' : 'Rate (USD→CNY)',
+  model: locale === 'zh' ? '模型' : 'Model',
+  provider: locale === 'zh' ? '厂商' : 'Provider',
+  context: locale === 'zh' ? '上下文' : 'Context',
+  inPrice: locale === 'zh' ? '输入 $/1M' : 'In $/1M',
+  outPrice: locale === 'zh' ? '输出 $/1M' : 'Out $/1M',
+  cost: locale === 'zh' ? '总成本' : 'Total cost',
+  cheapest: locale === 'zh' ? '最低' : 'Cheapest',
+  note: locale === 'zh'
+    ? '价格为公开 API 参考价（不含缓存/批量折扣），实际以各厂商官网为准'
+    : 'Public API reference prices (cache/bulk discounts excluded) — check vendor pages for exact billing',
+};
+
+// 默认用量下的服务端预计算（禁 JS 也能看到结果）
+const DEFAULT_IN = 10000;
+const DEFAULT_OUT = 2000;
+const DEFAULT_DAYS = 30;
+const fmtDefault = (usd: number) => `$${usd < 0.01 ? usd.toFixed(4) : usd.toFixed(2)}`;
+---
+
+<div class="tool-wrap" data-tool="ai-price-calculator">
+  <div class="form-grid" style="margin-bottom: 16px; max-width: none;">
+    <div class="form-card">
+      <div class="form-row">
+        <label class="field" style="flex: 1; min-width: 160px;">
+          {L.dailyIn}
+          <input type="number" data-in value={DEFAULT_IN} min="0" step="1000" style="width: 130px;" />
+        </label>
+        <label class="field">
+          {L.dailyOut}
+          <input type="number" data-out value={DEFAULT_OUT} min="0" step="500" style="width: 130px;" />
+        </label>
+      </div>
+    </div>
+    <div class="form-card">
+      <div class="form-row">
+        <label class="field">
+          {L.days}
+          <input type="number" data-days value={DEFAULT_DAYS} min="1" max="365" style="width: 90px;" />
+        </label>
+        <label class="field">
+          {L.currency}
+          <select data-cur>
+            <option value="USD">USD ($)</option>
+            <option value="CNY">CNY (¥)</option>
+          </select>
+        </label>
+        <label class="field" data-rate-wrap hidden>
+          {L.rate}
+          <input type="number" data-rate value={DEFAULT_USD_CNY} min="0.1" step="0.1" style="width: 90px;" />
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <div class="data-table-scroll">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>{L.model}</th>
+          <th>{L.provider}</th>
+          <th>{L.context}</th>
+          <th>{L.inPrice}</th>
+          <th>{L.outPrice}</th>
+          <th>{L.cost}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {AI_MODELS.map((m) => {
+          const usd =
+            ((DEFAULT_IN / 1e6) * m.inputPer1M + (DEFAULT_OUT / 1e6) * m.outputPer1M) * DEFAULT_DAYS;
+          return (
+            <tr data-model-id={m.id}>
+              <td>{m.name}</td>
+              <td>{m.provider}</td>
+              <td class="num">{m.contextK}k</td>
+              <td class="num" data-in-price>{m.inputPer1M.toFixed(2)}</td>
+              <td class="num" data-out-price>{m.outputPer1M.toFixed(2)}</td>
+              <td class="cost" data-cost>{fmtDefault(usd)}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  </div>
+  <p class="search-hint" style="text-align: left; margin-top: 10px;">{L.note}</p>
+</div>
+
+<script>
+  import { trackUse } from '../../lib/tool-ui';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="ai-price-calculator"]');
+  if (root) {
+    const inInput = root.querySelector<HTMLInputElement>('[data-in]');
+    const outInput = root.querySelector<HTMLInputElement>('[data-out]');
+    const daysInput = root.querySelector<HTMLInputElement>('[data-days]');
+    const curSel = root.querySelector<HTMLSelectElement>('[data-cur]');
+    const rateInput = root.querySelector<HTMLInputElement>('[data-rate]');
+    const rateWrap = root.querySelector<HTMLElement>('[data-rate-wrap]');
+    const rows = Array.from(root.querySelectorAll<HTMLTableRowElement>('[data-model-id]'));
+
+    const fmt = (usd: number, cur: string, rate: number): string => {
+      const v = cur === 'CNY' ? usd * rate : usd;
+      const sign = cur === 'CNY' ? '¥' : '$';
+      return `${sign}${v < 0.01 ? v.toFixed(4) : v.toFixed(2)}`;
+    };
+
+    const compute = () => {
+      const dailyIn = Math.max(Number(inInput?.value ?? 0) || 0, 0);
+      const dailyOut = Math.max(Number(outInput?.value ?? 0) || 0, 0);
+      const days = Math.min(Math.max(Number(daysInput?.value ?? 30) || 1, 1), 365);
+      const cur = curSel?.value ?? 'USD';
+      const rate = Math.max(Number(rateInput?.value ?? 7.2) || 7.2, 0.1);
+      if (rateWrap) rateWrap.hidden = cur !== 'CNY';
+
+      const costs: { row: HTMLTableRowElement; usd: number }[] = [];
+      for (const row of rows) {
+        const inP = Number(row.querySelector('[data-in-price]')?.textContent ?? 0);
+        const outP = Number(row.querySelector('[data-out-price]')?.textContent ?? 0);
+        const usd = ((dailyIn / 1e6) * inP + (dailyOut / 1e6) * outP) * days;
+        costs.push({ row, usd });
+      }
+      // 按成本升序重排并标记最低
+      costs.sort((a, b) => a.usd - b.usd);
+      const tbody = rows[0]?.parentElement;
+      for (const { row, usd } of costs) {
+        const cell = row.querySelector<HTMLElement>('[data-cost]');
+        if (cell) cell.textContent = fmt(usd, cur, rate);
+        row.classList.toggle('cheapest', row === costs[0].row);
+        tbody?.append(row);
+      }
+    };
+
+    const inputs = [inInput, outInput, daysInput, rateInput];
+    inputs.forEach((el) => el?.addEventListener('input', compute));
+    curSel?.addEventListener('change', compute);
+    compute();
+
+    let debounce = 0;
+    root.addEventListener('change', () => {
+      window.clearTimeout(debounce);
+      debounce = window.setTimeout(() => trackUse('ai-price-calculator', 'compute'), 800);
+    });
+  }
+</script>

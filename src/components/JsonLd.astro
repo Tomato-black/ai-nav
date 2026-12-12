@@ -1,0 +1,12 @@
+---
+/**
+ * JSON-LD 结构化数据输出（服务端渲染，供搜索引擎与 AI 引擎解析）。
+ * `<` 转义为 <，防止 </script> 注入。
+ */
+interface Props {
+  data: Record<string, unknown> | Record<string, unknown>[];
+}
+const { data } = Astro.props;
+const json = JSON.stringify(data).replace(/</g, '\\u003c');
+---
+<script is:inline type="application/ld+json" set:html={json} />

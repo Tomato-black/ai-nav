@@ -1,0 +1,114 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+import { PROMPT_TEMPLATES } from '../../data/prompt-templates';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  copy: t('tool.copy', locale),
+  copied: t('tool.copied', locale),
+  fail: t('tool.copyFail', locale),
+  search: locale === 'zh' ? '搜索模板…' : 'Search templates…',
+  all: t('nav.filter.all', locale),
+  vars: locale === 'zh' ? '变量' : 'Variables',
+  empty: locale === 'zh' ? '没有匹配的模板，换个关键词试试' : 'No matching templates — try another keyword',
+};
+
+const categories = Array.from(new Set(PROMPT_TEMPLATES.map((tp) => tp.category[locale])));
+const templates = PROMPT_TEMPLATES.map((tp) => {
+  const bodyText = tp.body[locale];
+  return {
+    ...tp,
+    bodyText,
+    search: [tp.title[locale], tp.category[locale], bodyText].join(' ').toLowerCase(),
+  };
+});
+---
+
+<div class="tool-wrap" data-tool="prompt-templates" data-t-empty={L.empty}>
+  <div class="filter-bar" style="margin-bottom: 16px;">
+    <label class="nav-search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5"/></svg>
+      <input type="search" data-tpl-q placeholder={L.search} aria-label={L.search} />
+    </label>
+    <button type="button" class="filter-chip" data-tpl-cat="" aria-pressed="true">{L.all}</button>
+    {categories.map((c) => (
+      <button type="button" class="filter-chip" data-tpl-cat={c} aria-pressed="false">{c}</button>
+    ))}
+  </div>
+
+  <div data-tpl-list>
+    {templates.map((tp) => (
+      <details class="tpl-card" data-tpl data-cat={tp.category[locale]} data-search={tp.search}>
+        <summary>
+          {tp.title[locale]}
+          <span class="tpl-meta">{tp.category[locale]} · {tp.variables.length} {L.vars}</span>
+        </summary>
+        <div class="tpl-vars">
+          {tp.variables.map((v) => (
+            <span class="tag">{`{{${v}}}`}</span>
+          ))}
+          <span style="flex: 1;"></span>
+          <button
+            type="button"
+            class="btn btn-sm btn-secondary"
+            data-copy-tpl
+            data-copied={L.copied}
+            data-fail={L.fail}
+          >{L.copy}</button>
+        </div>
+        <pre class="tpl-body">{tp.bodyText}</pre>
+      </details>
+    ))}
+  </div>
+  <p class="empty-state" data-tpl-empty hidden>{L.empty}</p>
+</div>
+
+<script>
+  import { bindCopy, trackUse } from '../../lib/tool-ui';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="prompt-templates"]');
+  if (root) {
+    const qInput = root.querySelector<HTMLInputElement>('[data-tpl-q]');
+    const chips = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-tpl-cat]'));
+    const cards = Array.from(root.querySelectorAll<HTMLElement>('[data-tpl]'));
+    const emptyEl = root.querySelector<HTMLElement>('[data-tpl-empty]');
+    let activeCat = '';
+
+    const apply = () => {
+      const query = (qInput?.value ?? '').trim().toLowerCase();
+      let visible = 0;
+      for (const card of cards) {
+        const catOk = !activeCat || card.dataset.cat === activeCat;
+        const ok = catOk && (!query || (card.dataset.search ?? '').includes(query));
+        card.hidden = !ok;
+        if (ok) visible += 1;
+      }
+      if (emptyEl) emptyEl.hidden = visible !== 0;
+    };
+    apply();
+
+    let debounce = 0;
+    qInput?.addEventListener('input', () => {
+      window.clearTimeout(debounce);
+      debounce = window.setTimeout(apply, 150);
+    });
+    for (const chip of chips) {
+      chip.addEventListener('click', () => {
+        for (const c of chips) c.setAttribute('aria-pressed', String(c === chip));
+        activeCat = chip.dataset.tplCat ?? '';
+        apply();
+      });
+    }
+
+    root.querySelectorAll<HTMLButtonElement>('[data-copy-tpl]').forEach((btn) => {
+      const card = btn.closest<HTMLElement>('[data-tpl]');
+      bindCopy(btn, () => card?.querySelector('.tpl-body')?.textContent ?? '');
+      btn.addEventListener('click', () => {
+        trackUse('prompt-templates', 'copy');
+      });
+    });
+  }
+</script>

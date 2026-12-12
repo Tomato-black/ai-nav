@@ -1,0 +1,19 @@
+---
+import { t } from '../i18n/ui';
+import type { Locale } from '../i18n/ui';
+import { altPath } from '../i18n/utils';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+// 当前页面对另一语言的对应链接（保持路径对应关系）
+const targetHref = altPath(Astro.url.pathname, locale === 'zh' ? 'en' : 'zh');
+const label = locale === 'zh' ? 'EN' : '中文';
+---
+
+<a
+  class="icon-btn lang-btn"
+  href={targetHref}
+  hreflang={locale === 'zh' ? 'en' : 'zh'}
+  aria-label={t('lang.aria', locale)}
+  title={t('lang.aria', locale)}
+>{label}</a>

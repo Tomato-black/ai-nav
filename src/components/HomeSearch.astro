@@ -1,0 +1,93 @@
+---
+import Icon from './Icon.astro';
+import { t } from '../i18n/ui';
+import type { Locale } from '../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const staticPlaceholder = t('home.search.placeholder', locale);
+const suggestions = JSON.stringify(
+  locale === 'zh'
+    ? ['试试 ChatGPT', '试试 JSON 格式化', '试试 Midjourney', '试试 token 计数', '试试 正则测试']
+    : ['try ChatGPT', 'try JSON formatter', 'try Midjourney', 'try token counter', 'try regex tester'],
+);
+---
+
+<form class="search-bar" role="search" data-search-locale={locale} data-suggestions={suggestions}>
+  <Icon name="search" />
+  <input
+    type="search"
+    name="q"
+    autocomplete="off"
+    aria-label={t('home.search.aria', locale)}
+    placeholder={staticPlaceholder}
+  />
+  <button class="btn" type="submit">{t('home.search.button', locale)}</button>
+</form>
+<p class="search-hint">{t('home.search.hint', locale)}</p>
+
+<script>
+  import { BASE } from '../i18n/utils';
+
+  const form = document.querySelector<HTMLFormElement>('[data-search-locale]');
+  if (form) {
+    const input = form.querySelector<HTMLInputElement>('input');
+    const locale = form.dataset.searchLocale;
+    const base = BASE;
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const q = (input?.value ?? '').trim();
+      const prefix = locale === 'en' ? 'en/' : '';
+      const url = `${base}${prefix}nav/?q=${encodeURIComponent(q)}`;
+      window.location.assign(url);
+    });
+
+    // 占位符打字机轮播（尊重 prefers-reduced-motion；输入后停止）
+    if (input && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      let items: string[] = [];
+      try {
+        items = JSON.parse(form.dataset.suggestions ?? '[]');
+      } catch { /* ignore */ }
+      let idx = 0;
+      let chars = 0;
+      let erasing = false;
+      let timer = 0;
+
+      const tick = () => {
+        const text = items[idx] ?? '';
+        if (!erasing) {
+          chars += 1;
+          if (chars > text.length) {
+            erasing = true;
+            timer = window.setTimeout(tick, 1800); // 完整展示后停顿
+            return;
+          }
+        } else {
+          chars -= 1;
+          if (chars <= 0) {
+            erasing = false;
+            chars = 0;
+            idx = (idx + 1) % Math.max(items.length, 1);
+          }
+        }
+        input.placeholder = text.slice(0, chars) || ' ';
+        timer = window.setTimeout(tick, erasing ? 24 : 65);
+      };
+
+      const start = () => {
+        if (!timer && document.activeElement !== input) tick();
+      };
+      const stop = () => {
+        window.clearTimeout(timer);
+        timer = 0;
+      };
+
+      if (items.length > 0) {
+        start();
+        input.addEventListener('focus', stop);
+      }
+    }
+  }
+</script>

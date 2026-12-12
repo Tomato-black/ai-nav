@@ -1,0 +1,122 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  copy: t('tool.copy', locale),
+  copied: t('tool.copied', locale),
+  fail: t('tool.copyFail', locale),
+  clear: t('tool.clear', locale),
+  example: t('tool.example', locale),
+  toYaml: 'JSON → YAML',
+  toJson: 'YAML → JSON',
+  jsonPane: 'JSON',
+  yamlPane: 'YAML',
+  empty: locale === 'zh' ? '请先在对应一侧输入内容' : 'Enter content on one side first',
+  yamlNote: locale === 'zh' ? 'YAML 1.2 core 规范；注意 yes/no 会转为布尔值' : 'YAML 1.2 core schema; note yes/no become booleans',
+};
+---
+
+<div class="tool-wrap" data-tool="json-yaml" data-t-empty={L.empty}>
+  <div class="tool-bar">
+    <button type="button" class="btn btn-sm" data-action="to-yaml">{L.toYaml}</button>
+    <button type="button" class="btn btn-sm" data-action="to-json">{L.toJson}</button>
+    <span class="spacer"></span>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="example">{L.example}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="clear">{L.clear}</button>
+  </div>
+
+  <div class="tool-io">
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="jy-json">{L.jsonPane}</label>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy="#jy-json" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="jy-json" class="tool-area" spellcheck="false" placeholder='{"name":"tom","skills":["js","yaml"]}'></textarea>
+    </div>
+
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="jy-yaml">{L.yamlPane}</label>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy="#jy-yaml" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="jy-yaml" class="tool-area" spellcheck="false" placeholder="name: tom&#10;skills:&#10;  - js&#10;  - yaml"></textarea>
+    </div>
+  </div>
+  <p class="tool-status" data-status data-kind="info" hidden style="border-radius: var(--r-card);"></p>
+  <p class="search-hint" style="text-align: left; margin-top: 8px;">{L.yamlNote}</p>
+</div>
+
+<script>
+  import { bindCopy, clearStatus, setStatus, trackUse } from '../../lib/tool-ui';
+  import { jsonToYaml, yamlToJson } from '../../lib/yaml-bridge';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="json-yaml"]');
+  if (root) {
+    const jsonEl = root.querySelector<HTMLTextAreaElement>('#jy-json');
+    const yamlEl = root.querySelector<HTMLTextAreaElement>('#jy-yaml');
+    const status = root.querySelector<HTMLElement>('[data-status]');
+
+    const toYaml = () => {
+      if (!jsonEl || !yamlEl || !status) return;
+      const src = jsonEl.value;
+      if (!src.trim()) {
+        setStatus(status, 'info', root.dataset.tEmpty ?? '');
+        return;
+      }
+      try {
+        const obj: unknown = JSON.parse(src);
+        yamlEl.value = jsonToYaml(obj).trimEnd();
+        clearStatus(status);
+        trackUse('json-yaml', 'to-yaml');
+      } catch (err) {
+        setStatus(status, 'error', err instanceof Error ? err.message : String(err));
+      }
+    };
+
+    const toJson = () => {
+      if (!jsonEl || !yamlEl || !status) return;
+      const src = yamlEl.value;
+      if (!src.trim()) {
+        setStatus(status, 'info', root.dataset.tEmpty ?? '');
+        return;
+      }
+      try {
+        const obj: unknown = yamlToJson(src);
+        jsonEl.value = JSON.stringify(obj, null, 2);
+        clearStatus(status);
+        trackUse('json-yaml', 'to-json');
+      } catch (err) {
+        setStatus(status, 'error', err instanceof Error ? err.message : String(err));
+      }
+    };
+
+    root.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.action;
+        if (mode === 'to-yaml') toYaml();
+        else if (mode === 'to-json') toJson();
+        else if (mode === 'clear') {
+          if (jsonEl) jsonEl.value = '';
+          if (yamlEl) yamlEl.value = '';
+          clearStatus(status);
+        } else if (mode === 'example' && jsonEl) {
+          jsonEl.value = `{\n  "name": "tom",\n  "age": 18,\n  "skills": ["js", "yaml"],\n  "address": { "city": "上海", "zip": "200000" }\n}`;
+          toYaml();
+        }
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
+      const sel = btn.dataset.copy ?? '';
+      bindCopy(btn, () => root.querySelector<HTMLTextAreaElement>(sel)?.value ?? '');
+    });
+  }
+</script>
