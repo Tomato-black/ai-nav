@@ -1,5 +1,6 @@
 ---
 import Icon from './Icon.astro';
+import { t } from '../i18n/ui';
 import { href } from '../i18n/utils';
 import type { Locale } from '../i18n/ui';
 import type { ToolMeta } from '../data/tools';
@@ -13,10 +14,21 @@ const { tool, locale } = Astro.props;
 const path = href(`${locale === 'en' ? 'en/' : ''}tools/${tool.slug}/`);
 ---
 
-<a class="tool-card" href={path}>
-  <span class="tool-icon"><Icon name={tool.icon} /></span>
-  <span class="tool-body">
-    <span class="tool-name">{tool.title[locale]}</span>
-    <span class="tool-desc">{tool.desc[locale]}</span>
-  </span>
-</a>
+<article class="tool-card">
+  <a class="tool-link" href={path}>
+    <span class="tool-icon"><Icon name={tool.icon} /></span>
+    <span class="tool-body">
+      <span class="tool-name">{tool.title[locale]}</span>
+      <span class="tool-desc">{tool.desc[locale]}</span>
+    </span>
+  </a>
+  <button
+    type="button"
+    class="fav-btn"
+    data-fav={`tool:${tool.slug}`}
+    aria-label={t('fav.add', locale)}
+    aria-pressed="false"
+  >
+    <Icon name="star" />
+  </button>
+</article>

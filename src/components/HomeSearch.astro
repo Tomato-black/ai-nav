@@ -2,50 +2,414 @@
 import Icon from './Icon.astro';
 import { t } from '../i18n/ui';
 import type { Locale } from '../i18n/ui';
+import { href } from '../i18n/utils';
+import { TOOLS } from '../data/tools';
+import { NAV_CATEGORIES } from '../data/ai-nav';
 
 interface Props { locale: Locale }
 const { locale } = Astro.props;
+const prefix = locale === 'en' ? 'en/' : '';
+
+// 命令面板索引：构建期生成，运行时零成本
+const index = {
+  tools: TOOLS.map((tl) => ({
+    path: href(`${prefix}tools/${tl.slug}/`),
+    title: tl.title[locale],
+    desc: tl.desc[locale],
+    kw: [tl.slug, tl.title[locale], tl.desc[locale], ...tl.keywords[locale]]
+      .join(' ')
+      .toLowerCase(),
+  })),
+  sites: NAV_CATEGORIES.flatMap((c) =>
+    c.sites.map((s) => ({
+      url: s.url,
+      title: s.name,
+      kw: [s.name, s.id, s.desc[locale], ...s.tags.map((tg) => tg[locale])].join(' ').toLowerCase(),
+    })),
+  ),
+};
 
 const staticPlaceholder = t('home.search.placeholder', locale);
 const suggestions = JSON.stringify(
   locale === 'zh'
-    ? ['试试 ChatGPT', '试试 JSON 格式化', '试试 Midjourney', '试试 token 计数', '试试 正则测试']
+    ? ['试试 ChatGPT', '试试 JSON 格式化', '试试 Midjourney', '试试 token 计数', '试试正则测试']
     : ['try ChatGPT', 'try JSON formatter', 'try Midjourney', 'try token counter', 'try regex tester'],
 );
+const dataJson = JSON.stringify(index).replace(/</g, '\\u003c');
+
+const L = {
+  groupTools: t('search.groupTools', locale),
+  groupSites: t('search.groupSites', locale),
+  inNav: t('search.inNav', locale),
+  empty: t('search.empty', locale),
+};
 ---
 
-<form class="search-bar" role="search" data-search-locale={locale} data-suggestions={suggestions}>
-  <Icon name="search" />
-  <input
-    type="search"
-    name="q"
-    autocomplete="off"
-    aria-label={t('home.search.aria', locale)}
-    placeholder={staticPlaceholder}
-  />
-  <button class="btn" type="submit">{t('home.search.button', locale)}</button>
-</form>
+<div class="search-wrap">
+  <form class="search-bar" role="search" data-search-locale={locale} data-suggestions={suggestions}>
+    <Icon name="search" />
+    <input
+      type="search"
+      name="q"
+      autocomplete="off"
+      role="combobox"
+      aria-expanded="false"
+      aria-controls="cmdk-list"
+      aria-autocomplete="list"
+      aria-label={t('home.search.aria', locale)}
+      placeholder={staticPlaceholder}
+    />
+    <kbd class="search-kbd" aria-hidden="true">/</kbd>
+    <button class="btn" type="submit">{t('home.search.button', locale)}</button>
+  </form>
+
+  <div class="cmdk" data-cmdk hidden>
+    <div class="cmdk-list" role="listbox" id="cmdk-list" aria-label={t('home.search.aria', locale)}></div>
+    <div class="cmdk-foot">
+      <button type="button" data-cmdk-nav>{L.inNav} <b data-cmdk-q></b></button>
+      <span class="cmdk-keys" aria-hidden="true">
+        <kbd>↑</kbd><kbd>↓</kbd><kbd>Enter</kbd><kbd>Esc</kbd>
+      </span>
+    </div>
+  </div>
+
+  <script type="application/json" data-cmdk-data set:html={dataJson} />
+</div>
 <p class="search-hint">{t('home.search.hint', locale)}</p>
+
+<style>
+  .search-wrap {
+    position: relative;
+    max-width: 620px;
+    margin: 28px auto 0;
+  }
+
+  .search-wrap .search-bar {
+    margin: 0;
+  }
+
+  .search-kbd {
+    flex: none;
+    margin-right: 2px;
+  }
+
+  @media (hover: none) {
+    .search-kbd {
+      display: none;
+    }
+  }
+
+  /* 命令面板 */
+  .cmdk {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    right: 0;
+    z-index: 30;
+    background: var(--bg-card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    box-shadow: 0 14px 36px rgba(10, 32, 38, 0.16);
+    overflow: hidden;
+    text-align: left;
+  }
+
+  :global([data-theme='dark']) .cmdk {
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  }
+
+  .cmdk-list {
+    max-height: 340px;
+    overflow: auto;
+    padding-block: 4px;
+  }
+
+  /* 动态生成的条目没有 Astro scoped 属性，必须 :global */
+  :global(.cmdk-group-label) {
+    padding: 6px 14px 4px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-faint);
+  }
+
+  :global(.cmdk-item) {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px;
+    cursor: pointer;
+  }
+
+  :global(.cmdk-item:hover),
+  :global(.cmdk-item.active) {
+    background: var(--accent-soft);
+  }
+
+  :global(.cmdk-item .item-title) {
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+
+  :global(.cmdk-item .item-desc) {
+    margin-left: auto;
+    font-size: 0.75rem;
+    color: var(--text-faint);
+    max-width: 46%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: right;
+  }
+
+  :global(.cmdk-item .item-ext) {
+    flex: none;
+    color: var(--text-faint);
+    display: grid;
+    place-items: center;
+  }
+
+  :global(.cmdk-item .item-ext svg) {
+    width: 12px;
+    height: 12px;
+  }
+
+  :global(.cmdk-empty) {
+    padding: 18px 14px;
+    font-size: 0.8125rem;
+    color: var(--text-soft);
+  }
+
+  .cmdk-foot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px 7px 14px;
+    border-top: 1px solid var(--line-soft);
+  }
+
+  .cmdk-foot button {
+    flex: 1;
+    text-align: left;
+    background: none;
+    border: 0;
+    padding: 5px 6px;
+    border-radius: 6px;
+    color: var(--text-soft);
+    font-size: 0.8125rem;
+    cursor: pointer;
+  }
+
+  .cmdk-foot button:hover {
+    color: var(--accent);
+    background: var(--bg-inset);
+  }
+
+  .cmdk-foot b {
+    color: var(--accent);
+    word-break: break-all;
+  }
+
+  .cmdk-keys {
+    display: flex;
+    gap: 4px;
+    flex: none;
+  }
+</style>
 
 <script>
   import { BASE } from '../i18n/utils';
+  import { trackEvent } from '../lib/analytics';
 
   const form = document.querySelector<HTMLFormElement>('[data-search-locale]');
-  if (form) {
-    const input = form.querySelector<HTMLInputElement>('input');
-    const locale = form.dataset.searchLocale;
-    const base = BASE;
+  const input = form?.querySelector<HTMLInputElement>('input');
+  const panel = document.querySelector<HTMLElement>('[data-cmdk]');
+  const listEl = panel?.querySelector<HTMLElement>('[data-cmdk] .cmdk-list');
+  const qEl = panel?.querySelector<HTMLElement>('[data-cmdk-q]');
+  const navBtn = panel?.querySelector<HTMLButtonElement>('[data-cmdk-nav]');
+  const locale = form?.dataset.searchLocale === 'en' ? 'en' : 'zh';
 
+  let data: { tools: { path: string; title: string; desc: string; kw: string }[]; sites: { url: string; title: string; kw: string }[] } = { tools: [], sites: [] };
+  try {
+    data = JSON.parse(document.querySelector('[data-cmdk-data]')?.textContent ?? '{}');
+  } catch { /* ignore */ }
+
+  const EXT_SVG =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6"/><path d="M20 4L11 13"/><path d="M19 14v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"/></svg>';
+
+  const W = {
+    groupTools: locale === 'en' ? 'Tools' : '工具',
+    groupSites: locale === 'en' ? 'Sites' : '站点',
+    inNav: locale === 'en' ? 'Search the directory for' : '在 AI 导航中搜索',
+  };
+
+  let open = false;
+  let active = -1;
+  let flat: { kind: 'tool' | 'site'; href: string }[] = [];
+
+  const openPanel = () => {
+    if (!open && panel) {
+      panel.hidden = false;
+      open = true;
+    }
+    input?.setAttribute('aria-expanded', 'true');
+  };
+
+  const closePanel = () => {
+    if (panel) panel.hidden = true;
+    open = false;
+    input?.setAttribute('aria-expanded', 'false');
+    input?.removeAttribute('aria-activedescendant');
+    active = -1;
+  };
+
+  const search = (q: string) => {
+    const query = q.trim().toLowerCase();
+    const tools = query ? data.tools.filter((tl) => tl.kw.includes(query)).slice(0, 5) : [];
+    const sites = query ? data.sites.filter((s) => s.kw.includes(query)).slice(0, 5) : [];
+    return { tools, sites, query };
+  };
+
+  const setActive = (idx: number) => {
+    if (!listEl) return;
+    const items = listEl.querySelectorAll<HTMLElement>('.cmdk-item');
+    active = flat.length === 0 ? -1 : ((idx % flat.length) + flat.length) % flat.length;
+    items.forEach((el, i) => el.classList.toggle('active', i === active));
+    if (active >= 0 && items[active]) {
+      input?.setAttribute('aria-activedescendant', items[active].id);
+      items[active].scrollIntoView({ block: 'nearest' });
+    } else {
+      input?.removeAttribute('aria-activedescendant');
+    }
+  };
+
+  const render = () => {
+    if (!listEl || !input || !qEl) return;
+    const { tools, sites, query } = search(input.value);
+    listEl.innerHTML = '';
+    flat = [];
+
+    const addGroup = (label: string, items: { title: string; desc?: string; ext?: boolean }[], kind: 'tool' | 'site', getHref: (i: number) => string) => {
+      if (items.length === 0) return;
+      const group = document.createElement('div');
+      const labelEl = document.createElement('div');
+      labelEl.className = 'cmdk-group-label';
+      labelEl.textContent = label;
+      group.append(labelEl);
+      items.forEach((item, i) => {
+        const opt = document.createElement('div');
+        opt.className = 'cmdk-item';
+        opt.id = `cmdk-opt-${flat.length}`;
+        opt.setAttribute('role', 'option');
+        const title = document.createElement('span');
+        title.className = 'item-title';
+        title.textContent = item.title;
+        opt.append(title);
+        if (item.desc) {
+          const desc = document.createElement('span');
+          desc.className = 'item-desc';
+          desc.textContent = item.desc;
+          opt.append(desc);
+        }
+        if (item.ext) {
+          const ext = document.createElement('span');
+          ext.className = 'item-ext';
+          ext.innerHTML = EXT_SVG;
+          opt.append(ext);
+        }
+        const href = getHref(i);
+        opt.addEventListener('mousedown', (e) => e.preventDefault());
+        opt.addEventListener('click', () => activate(href));
+        flat.push({ kind, href });
+        group.append(opt);
+      });
+      listEl.append(group);
+    };
+
+    addGroup(W.groupTools, tools.map((tl) => ({ title: tl.title, desc: tl.desc })), 'tool', (i) => tools[i].path);
+    addGroup(
+      W.groupSites,
+      sites.map((s) => ({ title: s.title, ext: true })),
+      'site',
+      (i) => sites[i].url,
+    );
+
+    if (flat.length === 0 && query) {
+      const empty = document.createElement('div');
+      empty.className = 'cmdk-empty';
+      empty.textContent = locale === 'en' ? 'No direct match — Enter searches the directory' : '没有直接匹配，回车前往 AI 导航搜索';
+      listEl.append(empty);
+    }
+    qEl.textContent = query;
+    setActive(flat.length > 0 ? 0 : -1);
+  };
+
+  const activate = (href: string) => {
+    const { query } = search(input?.value ?? '');
+    trackEvent('search', { search_term: query });
+    closePanel();
+    if (href.startsWith('http')) {
+      window.open(href, '_blank', 'noopener');
+    } else {
+      window.location.assign(href);
+    }
+  };
+
+  const goNav = () => {
+    const q = (input?.value ?? '').trim();
+    trackEvent('search', { search_term: q });
+    window.location.assign(`${BASE}${locale === 'en' ? 'en/' : ''}nav/?q=${encodeURIComponent(q)}`);
+  };
+
+  if (input && form && panel && navBtn) {
+    // 面板内点击不丢焦点（点击仍会触发 click）
+    panel.addEventListener('mousedown', (e) => e.preventDefault());
+    navBtn.addEventListener('click', goNav);
+
+    input.addEventListener('input', () => {
+      if (input.value.trim()) {
+        openPanel();
+        render();
+      } else {
+        closePanel();
+      }
+    });
+    input.addEventListener('focus', () => {
+      if (input.value.trim()) {
+        openPanel();
+        render();
+      }
+    });
+    input.addEventListener('blur', () => {
+      // 给 click 一点时间
+      window.setTimeout(closePanel, 120);
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (!open) {
+          openPanel();
+          render();
+        }
+        e.preventDefault();
+        setActive(active + (e.key === 'ArrowDown' ? 1 : -1));
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (active >= 0 && flat[active]) activate(flat[active].href);
+        else goNav();
+      } else if (e.key === 'Escape') {
+        if (open) {
+          closePanel();
+        } else if (input.value) {
+          input.value = '';
+        }
+      }
+    });
     form.addEventListener('submit', (e) => {
       e.preventDefault();
-      const q = (input?.value ?? '').trim();
-      const prefix = locale === 'en' ? 'en/' : '';
-      const url = `${base}${prefix}nav/?q=${encodeURIComponent(q)}`;
-      window.location.assign(url);
+      goNav();
     });
 
     // 占位符打字机轮播（尊重 prefers-reduced-motion；输入后停止）
-    if (input && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       let items: string[] = [];
       try {
         items = JSON.parse(form.dataset.suggestions ?? '[]');
@@ -61,7 +425,7 @@ const suggestions = JSON.stringify(
           chars += 1;
           if (chars > text.length) {
             erasing = true;
-            timer = window.setTimeout(tick, 1800); // 完整展示后停顿
+            timer = window.setTimeout(tick, 1800);
             return;
           }
         } else {

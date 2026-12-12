@@ -24,7 +24,7 @@ const UI = {
   },
   'home.search.placeholder': { zh: '搜索 AI 站点、分类或工具…', en: 'Search AI sites, categories or tools…' },
   'home.search.aria': { zh: '搜索本站', en: 'Search this site' },
-  'home.search.hint': { zh: '回车开始搜索', en: 'Press Enter to search' },
+  'home.search.hint': { zh: '按 / 随时聚焦搜索，输入即出工具与站点', en: 'Press / to focus, tools and sites appear as you type' },
   'home.search.button': { zh: '搜索', en: 'Search' },
   'home.dir.title': { zh: '按分类浏览', en: 'Browse by category' },
   'home.dir.all': { zh: '查看全部站点', en: 'Browse all sites' },
@@ -46,6 +46,7 @@ const UI = {
   'nav.filter.all': { zh: '全部', en: 'All' },
   'nav.count': { zh: '{n} 个站点', en: '{n} sites' },
   'nav.empty': { zh: '没有匹配的站点，换个关键词试试', en: 'No matching sites — try another keyword' },
+  'nav.clearSearch': { zh: '清空搜索', en: 'Clear search' },
 
   /* 工具汇总页 */
   'tools.title': { zh: '在线工具箱', en: 'Online Toolbox' },
@@ -67,6 +68,25 @@ const UI = {
   'tool.swap': { zh: '交换', en: 'Swap' },
   'tool.example': { zh: '示例', en: 'Example' },
   'tool.intro': { zh: '工具说明', en: 'About this tool' },
+
+  /* 收藏 */
+  'fav.add': { zh: '收藏', en: 'Favorite' },
+  'fav.remove': { zh: '取消收藏', en: 'Unfavorite' },
+  'fav.mine': { zh: '我的收藏', en: 'My favorites' },
+  'fav.empty': {
+    zh: '还没有收藏，点击卡片右上角的星标即可收藏',
+    en: 'No favorites yet — tap the star on any card',
+  },
+
+  /* 命令面板搜索 */
+  'search.groupTools': { zh: '工具', en: 'Tools' },
+  'search.groupSites': { zh: '站点', en: 'Sites' },
+  'search.inNav': { zh: '在 AI 导航中搜索', en: 'Search the directory' },
+  'search.empty': {
+    zh: '没有直接匹配，回车前往 AI 导航搜索',
+    en: 'No direct match — press Enter to search the directory',
+  },
+  'search.open': { zh: '打开搜索', en: 'Open search' },
 
   /* 面包屑 / 页脚 / 404 */
   'crumb.home': { zh: '首页', en: 'Home' },

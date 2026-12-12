@@ -19,9 +19,14 @@ const { locale, categories } = Astro.props;
   <label class="nav-search">
     <Icon name="search" />
     <input type="search" data-q placeholder={t('nav.search', locale)} aria-label={t('nav.search', locale)} />
+    <kbd aria-hidden="true">/</kbd>
   </label>
   <button type="button" class="filter-chip" data-cat="" aria-pressed="true">
     {t('nav.filter.all', locale)}
+  </button>
+  <button type="button" class="filter-chip filter-chip-fav" data-cat="__fav__" aria-pressed="false">
+    <Icon name="star" />
+    {t('fav.mine', locale)}
   </button>
   {categories.map((c) => (
     <button type="button" class="filter-chip" data-cat={c.id} aria-pressed="false">
@@ -30,9 +35,30 @@ const { locale, categories } = Astro.props;
   ))}
   <span class="result-count" data-count aria-live="polite"></span>
 </div>
-<p class="empty-state" data-empty hidden>{t('nav.empty', locale)}</p>
+
+<div class="empty-state" data-empty hidden>
+  <span data-empty-search>{t('nav.empty', locale)}</span>
+  <span data-empty-fav hidden>{t('fav.empty', locale)}</span>
+  <br />
+  <button type="button" class="btn btn-sm" data-clear-search hidden>{t('nav.clearSearch', locale)}</button>
+</div>
+
+<style>
+  .nav-search kbd {
+    flex: none;
+    margin-right: 2px;
+  }
+
+  @media (hover: none) {
+    .nav-search kbd {
+      display: none;
+    }
+  }
+</style>
 
 <script>
+  import { getFavorites } from '../lib/favorites';
+
   const root = document.querySelector<HTMLElement>('[data-nav-filter]');
   if (root) {
     const qInput = root.querySelector<HTMLInputElement>('[data-q]');
@@ -40,18 +66,30 @@ const { locale, categories } = Astro.props;
     const sections = Array.from(document.querySelectorAll<HTMLElement>('[data-cat-section]'));
     const countEl = root.querySelector<HTMLElement>('[data-count]');
     const emptyEl = document.querySelector<HTMLElement>('[data-empty]');
+    const emptySearch = emptyEl?.querySelector<HTMLElement>('[data-empty-search]');
+    const emptyFav = emptyEl?.querySelector<HTMLElement>('[data-empty-fav]');
+    const clearBtn = emptyEl?.querySelector<HTMLButtonElement>('[data-clear-search]');
     const template = root.dataset.countTemplate ?? '{n}';
 
     let activeCat = '';
 
     const apply = () => {
       const query = (qInput?.value ?? '').trim().toLowerCase();
+      const favSet = new Set(getFavorites());
       let visible = 0;
       for (const section of sections) {
-        const catOk = !activeCat || section.dataset.catSection === activeCat;
+        const catOk =
+          !activeCat ||
+          (activeCat === '__fav__'
+            ? true // 收藏筛选跨分类
+            : section.dataset.catSection === activeCat);
         let catVisible = 0;
         for (const card of section.querySelectorAll<HTMLElement>('.site-card')) {
-          const ok = catOk && (!query || (card.dataset.search ?? '').includes(query));
+          const siteId = card.dataset.siteId ?? '';
+          const ok =
+            catOk &&
+            (activeCat === '__fav__' ? favSet.has(siteId) : true) &&
+            (!query || (card.dataset.search ?? '').includes(query));
           card.hidden = !ok;
           if (ok) catVisible += 1;
         }
@@ -59,7 +97,15 @@ const { locale, categories } = Astro.props;
         visible += catVisible;
       }
       if (countEl) countEl.textContent = template.replace('{n}', String(visible));
-      if (emptyEl) emptyEl.hidden = visible !== 0;
+      if (emptyEl) {
+        const showEmpty = visible === 0;
+        emptyEl.hidden = !showEmpty;
+        const isFavFilter = activeCat === '__fav__';
+        const noFavorites = isFavFilter && favSet.size === 0;
+        if (emptySearch) emptySearch.hidden = noFavorites;
+        if (emptyFav) emptyFav.hidden = !noFavorites;
+        if (clearBtn) clearBtn.hidden = !showEmpty || !query;
+      }
     };
 
     // 从 URL ?q= 与 ?cat= 初始化（外链/首页分类区块带参进入）
@@ -80,7 +126,7 @@ const { locale, categories } = Astro.props;
 
     if (qInput) {
       let debounce = 0;
-      qInput.addEventListener('input', () => {
+      const schedule = () => {
         window.clearTimeout(debounce);
         debounce = window.setTimeout(() => {
           const q = qInput.value.trim();
@@ -88,6 +134,13 @@ const { locale, categories } = Astro.props;
           window.history.replaceState(null, '', q ? `?q=${encodeURIComponent(q)}` : window.location.pathname);
           apply();
         }, 150);
+      };
+      qInput.addEventListener('input', schedule);
+      qInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && qInput.value) {
+          qInput.value = '';
+          schedule();
+        }
       });
     }
 
@@ -98,5 +151,19 @@ const { locale, categories } = Astro.props;
         apply();
       });
     }
+
+    clearBtn?.addEventListener('click', () => {
+      if (qInput) {
+        qInput.value = '';
+        window.history.replaceState(null, '', window.location.pathname);
+        apply();
+        qInput.focus();
+      }
+    });
+
+    // 星标切换时，若正处于“我的收藏”筛选则即时刷新
+    document.addEventListener('favorites-changed', () => {
+      if (activeCat === '__fav__') apply();
+    });
   }
 </script>

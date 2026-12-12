@@ -1,0 +1,194 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  input: t('tool.input', locale),
+  output: t('tool.output', locale),
+  copy: t('tool.copy', locale),
+  copied: t('tool.copied', locale),
+  fail: t('tool.copyFail', locale),
+  clear: t('tool.clear', locale),
+  example: t('tool.example', locale),
+  convert: locale === 'zh' ? '生成类型 →' : 'Generate →',
+  rootName: locale === 'zh' ? '根类型名' : 'Root type',
+  empty: locale === 'zh' ? '请先输入 JSON 对象' : 'Paste a JSON object first',
+  notObj: locale === 'zh' ? '顶层必须是 JSON 对象（{…}）' : 'Top level must be a JSON object ({…})',
+};
+---
+
+<div class="tool-wrap" data-tool="json-to-typescript" data-t-empty={L.empty} data-t-notobj={L.notObj}>
+  <div class="tool-bar">
+    <button type="button" class="btn btn-sm" data-action="convert">{L.convert}</button>
+    <span class="spacer"></span>
+    <label class="field">
+      {L.rootName}
+      <input type="text" data-root value="Root" style="width: 110px;" />
+    </label>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="example">{L.example}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="clear">{L.clear}</button>
+  </div>
+
+  <div class="tool-io">
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="jts-in">{L.input}</label>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy="#jts-in" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="jts-in" class="tool-area" spellcheck="false" placeholder='{"id":1,"user":{"name":"tom","tags":["a","b"]}}'></textarea>
+      <p class="tool-status" data-status hidden></p>
+    </div>
+
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="jts-out">{L.output}</label>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy="#jts-out" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="jts-out" class="tool-area" spellcheck="false" readonly placeholder="interface Root { ... }"></textarea>
+    </div>
+  </div>
+</div>
+
+<script>
+  import { bindCopy, clearStatus, setStatus, trackUse } from '../../lib/tool-ui';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="json-to-typescript"]');
+  if (root) {
+    const input = root.querySelector<HTMLTextAreaElement>('#jts-in');
+    const output = root.querySelector<HTMLTextAreaElement>('#jts-out');
+    const status = root.querySelector<HTMLElement>('[data-status]');
+    const rootInput = root.querySelector<HTMLInputElement>('[data-root]');
+
+    const pascal = (s: string): string =>
+      s
+        .replace(/[^A-Za-z0-9]+(.)?/g, (_, c: string | undefined) => (c ? c.toUpperCase() : ''))
+        .replace(/^./, (c) => c.toUpperCase()) || 'Item';
+
+    interface Iface {
+      name: string;
+      fields: string[];
+    }
+
+    const generate = (value: unknown, rootNameRaw: string): string => {
+      const interfaces: Iface[] = [];
+      const used = new Set<string>();
+
+      const uniqueName = (base: string): string => {
+        let name = pascal(base);
+        if (!name) name = 'Item';
+        let i = 2;
+        while (used.has(name)) name = `${pascal(base) || 'Item'}${i++}`;
+        used.add(name);
+        return name;
+      };
+
+      /** 数组元素为多个对象时，合并为一个对象（首个出现的值为准） */
+      const mergeObjects = (objs: Record<string, unknown>[]): Record<string, unknown> => {
+        const merged: Record<string, unknown> = {};
+        for (const o of objs) {
+          for (const [k, v] of Object.entries(o)) {
+            if (!(k in merged) || merged[k] === null) merged[k] = v;
+          }
+        }
+        return merged;
+      };
+
+      const typeOf = (val: unknown, name: string): string => {
+        if (val === null) return 'null';
+        if (typeof val === 'string') return 'string';
+        if (typeof val === 'number') return 'number';
+        if (typeof val === 'boolean') return 'boolean';
+        if (Array.isArray(val)) {
+          if (val.length === 0) return 'unknown[]';
+          const allObjs = val.every((v) => v !== null && typeof v === 'object' && !Array.isArray(v));
+          const elem = allObjs
+            ? typeOf(mergeObjects(val as Record<string, unknown>[]), name.replace(/s$/, ''))
+            : null;
+          if (elem) return `${elem}[]`;
+          const types = [...new Set(val.filter((v) => v === null || typeof v !== 'object' || Array.isArray(v)).map((v) => typeOf(v, name)))];
+          if (types.length === 1) return `${types[0]}[]`;
+          return `(${types.join(' | ')})[]`;
+        }
+        // 普通对象
+        const ifaceName = uniqueName(name);
+        const fields: string[] = [];
+        for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+          const key = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(k) ? k : JSON.stringify(k);
+          fields.push(`  ${key}: ${typeOf(v, k)};`);
+        }
+        interfaces.push({ name: ifaceName, fields });
+        return ifaceName;
+      };
+
+      const rootType = typeOf(value, rootNameRaw || 'Root');
+      // 根类型放最前，便于阅读
+      const rootIdx = interfaces.findIndex((i) => i.name === rootType);
+      const ordered = rootIdx >= 0 ? [interfaces[rootIdx], ...interfaces.slice(0, rootIdx), ...interfaces.slice(rootIdx + 1)] : interfaces;
+      return ordered.map((i) => `interface ${i.name} {\n${i.fields.join('\n')}\n}`).join('\n\n') + '\n';
+    };
+
+    const convert = () => {
+      if (!input || !output || !status) return;
+      const src = input.value;
+      if (!src.trim()) {
+        setStatus(status, 'info', root.dataset.tEmpty ?? '');
+        return;
+      }
+      let obj: unknown;
+      try {
+        obj = JSON.parse(src);
+      } catch (err) {
+        setStatus(status, 'error', err instanceof Error ? err.message : String(err));
+        return;
+      }
+      if (obj === null || typeof obj !== 'object' || Array.isArray(obj)) {
+        setStatus(status, 'error', root.dataset.tNotobj ?? '');
+        return;
+      }
+      output.value = generate(obj, rootInput?.value?.trim() || 'Root');
+      clearStatus(status);
+      trackUse('json-to-typescript', 'convert');
+    };
+
+    root.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.action;
+        if (mode === 'convert') convert();
+        else if (mode === 'clear') {
+          if (input) input.value = '';
+          if (output) output.value = '';
+          clearStatus(status);
+        } else if (mode === 'example' && input) {
+          input.value = JSON.stringify(
+            {
+              id: 1,
+              name: 'tom',
+              verified: false,
+              profile: { city: '上海', birthday: null },
+              tags: ['admin', 'editor'],
+              contacts: [
+                { type: 'email', value: 'tom@example.com' },
+                { type: 'phone', value: '13812345678' },
+              ],
+            },
+            null,
+            2,
+          );
+          convert();
+        }
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
+      const sel = btn.dataset.copy ?? '';
+      bindCopy(btn, () => root.querySelector<HTMLTextAreaElement>(sel)?.value ?? '');
+    });
+  }
+</script>

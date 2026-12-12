@@ -16,23 +16,28 @@ const searchIndex = [s.name, s.id, s.desc[locale], ...s.tags.map((tg) => tg[loca
   .toLowerCase();
 ---
 
-<a
-  class="site-card"
-  href={s.url}
-  target="_blank"
-  rel="noopener noreferrer"
-  data-search={searchIndex}
->
-  <span class="site-head">
-    <span class="site-letter" aria-hidden="true">{s.name.slice(0, 1).toUpperCase()}</span>
-    <span class="site-name">{s.name}</span>
-    <span class="site-ext"><Icon name="external" /></span>
-  </span>
-  <span class="site-desc">{s.desc[locale]}</span>
-  <span class="site-tags">
-    {s.featured && <span class="tag featured">{t('home.featured', locale)}</span>}
-    {s.tags.map((tg) => (
-      <span class="tag">{tg[locale]}</span>
-    ))}
-  </span>
-</a>
+<article class="site-card" data-search={searchIndex} data-site-id={s.id}>
+  <a class="site-link" href={s.url} target="_blank" rel="noopener noreferrer">
+    <span class="site-head">
+      <span class="site-letter" aria-hidden="true">{s.name.slice(0, 1).toUpperCase()}</span>
+      <span class="site-name">{s.name}</span>
+      <span class="site-ext"><Icon name="external" /></span>
+    </span>
+    <span class="site-desc">{s.desc[locale]}</span>
+    <span class="site-tags">
+      {s.featured && <span class="tag featured">{t('home.featured', locale)}</span>}
+      {s.tags.map((tg) => (
+        <span class="tag">{tg[locale]}</span>
+      ))}
+    </span>
+  </a>
+  <button
+    type="button"
+    class="fav-btn"
+    data-fav={s.id}
+    aria-label={t('fav.add', locale)}
+    aria-pressed="false"
+  >
+    <Icon name="star" />
+  </button>
+</article>

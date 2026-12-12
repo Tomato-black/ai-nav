@@ -1,10 +1,11 @@
 # AI 工具导航 · AI Toolbox
 
-一个纯前端的静态站点：**AI 站点导航**（10 个分类、90+ 主流站点）+ **12 个在线小工具**（JSON / 开发者 / AI 三类），中文（默认，`/`）与英文（`/en/`）双语，托管在 GitHub Pages。
+一个纯前端的静态站点：**AI 站点导航**（10 个分类、90+ 主流站点）+ **16 个在线小工具**（JSON / 开发者 / AI 三类），中文（默认，`/`）与英文（`/en/`）双语，托管在 GitHub Pages。
 
 - 框架：[Astro](https://astro.build)（纯静态输出，交互用原生 JS，无 SPA 框架）
 - 统计：GA4（占位符状态下零上报，见下文配置）
 - GEO（生成式引擎优化）：JSON-LD 结构化数据、`llms.txt`、hreflang、sitemap、语义化 HTML
+- 交互亮点：首页命令面板搜索（输入即出工具/站点，键盘直达）、卡片收藏夹（localStorage）、`/` 快捷键聚焦搜索
 
 站点地址：<https://tomato-black.github.io/ai-nav/>
 
@@ -55,7 +56,7 @@ src/
 ├── data/                # 全部内容数据（ai-nav/ 10 分类、tools.ts 12 工具等）
 ├── lib/                 # MD5、XML 转换、GA4 事件、剪贴板等纯函数
 ├── layouts/BaseLayout.astro  # meta/canonical/hreflang/JSON-LD/主题/GA 唯一汇聚点
-├── components/          # Header/Footer/卡片/搜索/筛选 + tools/（12 个工具）
+├── components/          # Header/Footer/卡片/搜索/筛选 + tools/（16 个工具）
 └── pages/               # zh 在根、en 在 /en/；robots.txt 与 llms.txt 为生成端点
 ```
 

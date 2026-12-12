@@ -1,0 +1,336 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  copy: t('tool.copy', locale),
+  copied: t('tool.copied', locale),
+  fail: t('tool.copyFail', locale),
+  clear: t('tool.clear', locale),
+  example: t('tool.example', locale),
+  compare: locale === 'zh' ? '对比 →' : 'Compare →',
+  original: locale === 'zh' ? '原文' : 'Original',
+  modified: locale === 'zh' ? '修改版' : 'Modified',
+  result: locale === 'zh' ? '对比结果' : 'Diff result',
+  empty: locale === 'zh' ? '两侧都为空' : 'Both sides are empty',
+  same: locale === 'zh' ? '两段文本没有差异' : 'The two texts are identical',
+  tooLong: locale === 'zh' ? '行数超过 2000，已截断对比' : 'Over 2000 lines — diff truncated',
+  added: locale === 'zh' ? '新增' : 'added',
+  removed: locale === 'zh' ? '删除' : 'removed',
+};
+
+const DEMO_A = `server {
+  listen 80;
+  server_name example.com;
+  root /var/www/html;
+  location /api {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_timeout 30s;
+  }
+}`;
+
+const DEMO_B = `server {
+  listen 443 ssl;
+  server_name example.com www.example.com;
+  root /var/www/html;
+  location /api {
+    proxy_pass http://127.0.0.1:9090;
+    proxy_timeout 60s;
+  }
+  location /static {
+    expires 30d;
+  }
+}`;
+---
+
+<div
+  class="tool-wrap"
+  data-tool="text-diff"
+  data-t-empty={L.empty}
+  data-t-same={L.same}
+  data-t-toolong={L.tooLong}
+  data-t-added={L.added}
+  data-t-removed={L.removed}
+>
+  <div class="tool-bar">
+    <button type="button" class="btn btn-sm" data-action="compare">{L.compare}</button>
+    <span class="spacer"></span>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="example">{L.example}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="clear">{L.clear}</button>
+  </div>
+
+  <div class="tool-io">
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="diff-a">{L.original}</label>
+      </div>
+      <textarea id="diff-a" class="tool-area" spellcheck="false" style="min-height: 200px;"></textarea>
+    </div>
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="diff-b">{L.modified}</label>
+      </div>
+      <textarea id="diff-b" class="tool-area" spellcheck="false" style="min-height: 200px;"></textarea>
+    </div>
+  </div>
+
+  <div class="diff-summary" data-summary hidden></div>
+  <div class="tool-pane" data-diff-out style="margin-top: 14px; max-width: 920px;" hidden>
+    <div class="tool-pane-head">
+      <span class="pane-label">{L.result}</span>
+      <div class="tool-pane-actions">
+        <button type="button" class="btn btn-sm btn-secondary" data-copy-diff data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+      </div>
+    </div>
+    <div class="diff-view" data-diff-view></div>
+  </div>
+</div>
+
+<style>
+  .diff-summary {
+    display: flex;
+    gap: 14px;
+    margin-top: 14px;
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+  }
+
+  /* 动态生成的行/统计元素没有 Astro scoped 属性，必须 :global */
+  :global(.diff-summary .stat-add) {
+    color: var(--ok);
+    font-weight: 700;
+  }
+
+  :global(.diff-summary .stat-del) {
+    color: var(--danger);
+    font-weight: 700;
+  }
+
+  .diff-view {
+    max-height: 480px;
+    overflow: auto;
+    padding: 8px 0;
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    line-height: 1.7;
+  }
+
+  :global(.diff-row) {
+    display: flex;
+    gap: 10px;
+    padding: 0 12px;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+
+  :global(.diff-row .diff-sign) {
+    flex: none;
+    width: 12px;
+    color: var(--text-faint);
+    user-select: none;
+  }
+
+  :global(.diff-row .diff-line) {
+    flex: 1;
+    min-width: 0;
+  }
+
+  :global(.diff-row.add) {
+    background: color-mix(in srgb, var(--ok) 12%, transparent);
+  }
+
+  :global(.diff-row.add .diff-sign) {
+    color: var(--ok);
+  }
+
+  :global(.diff-row.del) {
+    background: color-mix(in srgb, var(--danger) 12%, transparent);
+  }
+
+  :global(.diff-row.del .diff-sign) {
+    color: var(--danger);
+  }
+</style>
+
+<script>
+  import { bindCopy, clearStatus, setStatus, trackUse } from '../../lib/tool-ui';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="text-diff"]');
+  if (root) {
+    const aEl = root.querySelector<HTMLTextAreaElement>('#diff-a');
+    const bEl = root.querySelector<HTMLTextAreaElement>('#diff-b');
+    const summary = root.querySelector<HTMLElement>('[data-summary]');
+    const outWrap = root.querySelector<HTMLElement>('[data-diff-out]');
+    const view = root.querySelector<HTMLElement>('[data-diff-view]');
+
+    const MAX_LINES = 2000;
+
+    interface Op {
+      kind: 'ctx' | 'add' | 'del';
+      text: string;
+    }
+
+    /** 经典 LCS 行级 diff */
+    const diff = (a: string[], b: string[]): Op[] => {
+      const n = Math.min(a.length, MAX_LINES);
+      const m = Math.min(b.length, MAX_LINES);
+      const dp = new Uint32Array((n + 1) * (m + 1));
+      for (let i = n - 1; i >= 0; i--) {
+        for (let j = m - 1; j >= 0; j--) {
+          dp[i * (m + 1) + j] =
+            a[i] === b[j]
+              ? dp[(i + 1) * (m + 1) + j + 1] + 1
+              : Math.max(dp[(i + 1) * (m + 1) + j], dp[i * (m + 1) + j + 1]);
+        }
+      }
+      const ops: Op[] = [];
+      let i = 0;
+      let j = 0;
+      while (i < n && j < m) {
+        if (a[i] === b[j]) {
+          ops.push({ kind: 'ctx', text: a[i] });
+          i++;
+          j++;
+        } else if (dp[(i + 1) * (m + 1) + j] >= dp[i * (m + 1) + j + 1]) {
+          ops.push({ kind: 'del', text: a[i] });
+          i++;
+        } else {
+          ops.push({ kind: 'add', text: b[j] });
+          j++;
+        }
+      }
+      while (i < n) ops.push({ kind: 'del', text: a[i++] });
+      while (j < m) ops.push({ kind: 'add', text: b[j++] });
+      return ops;
+    };
+
+    let lastOps: Op[] = [];
+
+    const compare = () => {
+      if (!aEl || !bEl || !summary || !outWrap || !view) return;
+      const a = aEl.value.split('\n');
+      const b = bEl.value.split('\n');
+      if (aEl.value === '' && bEl.value === '') {
+        summary.hidden = true;
+        outWrap.hidden = true;
+        view.innerHTML = '';
+        lastOps = [];
+        return;
+      }
+
+      const ops = diff(a, b);
+      lastOps = ops;
+      const added = ops.filter((op) => op.kind === 'add').length;
+      const removed = ops.filter((op) => op.kind === 'del').length;
+      const truncated = a.length > MAX_LINES || b.length > MAX_LINES;
+
+      summary.hidden = false;
+      summary.innerHTML = '';
+      const mk = (cls: string, text: string) => {
+        const s = document.createElement('span');
+        s.className = cls;
+        s.textContent = text;
+        return s;
+      };
+      summary.append(mk('stat-add', `+${added}`), mk('stat-del', `-${removed}`));
+      if (truncated) summary.append(mk('stat-warn', root.dataset.tToolong ?? ''));
+
+      view.innerHTML = '';
+      if (added === 0 && removed === 0) {
+        outWrap.hidden = true;
+        return;
+      }
+      outWrap.hidden = false;
+      // 上下文行只保留变更处前后 3 行
+      const keep = new Set<number>();
+      ops.forEach((op, idx) => {
+        if (op.kind !== 'ctx') {
+          for (let k = idx - 3; k <= idx + 3; k++) keep.add(k);
+        }
+      });
+      let skipping = false;
+      ops.forEach((op, idx) => {
+        if (keep.has(idx)) {
+          skipping = false;
+          const row = document.createElement('div');
+          row.className = `diff-row ${op.kind}`;
+          const sign = document.createElement('span');
+          sign.className = 'diff-sign';
+          sign.textContent = op.kind === 'add' ? '+' : op.kind === 'del' ? '-' : ' ';
+          const text = document.createElement('span');
+          text.className = 'diff-line';
+          text.textContent = op.text || ' ';
+          row.append(sign, text);
+          view.append(row);
+        } else if (!skipping) {
+          skipping = true;
+          const skip = document.createElement('div');
+          skip.className = 'diff-row ctx';
+          skip.style.color = 'var(--text-faint)';
+          skip.textContent = '⋯';
+          view.append(skip);
+        }
+      });
+      trackUse('text-diff', 'compare');
+    };
+
+    root.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.action === 'compare') compare();
+        else if (aEl && bEl) {
+          aEl.value = '';
+          bEl.value = '';
+          summary!.hidden = true;
+          outWrap!.hidden = true;
+          view!.innerHTML = '';
+          lastOps = [];
+        }
+      });
+    });
+
+    // 示例
+    const DEMO_A = `server {
+  listen 80;
+  server_name example.com;
+  root /var/www/html;
+  location /api {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_timeout 30s;
+  }
+}`;
+    const DEMO_B = `server {
+  listen 443 ssl;
+  server_name example.com www.example.com;
+  root /var/www/html;
+  location /api {
+    proxy_pass http://127.0.0.1:9090;
+    proxy_timeout 60s;
+  }
+  location /static {
+    expires 30d;
+  }
+}`;
+    const exampleBtn = root.querySelector<HTMLButtonElement>('[data-action="example"]');
+    exampleBtn?.addEventListener('click', () => {
+      if (aEl && bEl) {
+        aEl.value = DEMO_A;
+        bEl.value = DEMO_B;
+        compare();
+      }
+    });
+
+    const copyBtn = root.querySelector<HTMLButtonElement>('[data-copy-diff]');
+    if (copyBtn) {
+      bindCopy(copyBtn, () => {
+        // 无上下文省略的完整 diff 文本
+        const stat = summary?.textContent ?? '';
+        return lastOps
+          .map((op) => `${op.kind === 'add' ? '+' : op.kind === 'del' ? '-' : ' '}${op.text}`)
+          .join('\n') + (stat ? `\n\n${stat}` : '');
+      });
+    }
+  }
+</script>

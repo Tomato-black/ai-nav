@@ -49,7 +49,7 @@
   --bg-inset: #0a1013;
   --text: #e3ebec;
   --text-soft: #98aeb2;
-  --text-faint: #5e7479;
+  --text-faint: #6c8388;
   --line: #223238;
   --line-soft: #1a262b;
   --accent: #3ec6b4;
@@ -335,6 +335,7 @@ button, input, textarea, select {
   font-size: 0.8125rem;
   color: var(--text-faint);
   letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
 }
 
 /* 搜索命令条 */
@@ -396,27 +397,40 @@ button, input, textarea, select {
 }
 
 .site-card {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 14px;
+  position: relative;
   background: var(--bg-card);
   border: 1px solid var(--line);
   border-radius: var(--r-card);
   box-shadow: var(--shadow-card);
-  transition: border-color 0.15s ease, transform 0.15s ease;
+  transition: border-color 0.15s ease;
 }
 
 .site-card:hover {
   border-color: var(--accent);
-  transform: translateY(-2px);
+}
+
+.site-link {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px;
+  height: 100%;
+  color: inherit;
+}
+
+.site-card:hover .site-link {
   color: var(--text);
+}
+
+.site-card:hover .site-name {
+  color: var(--accent);
 }
 
 .site-card .site-head {
   display: flex;
   align-items: center;
   gap: 10px;
+  padding-right: 22px;
 }
 
 .site-card .site-letter {
@@ -487,20 +501,32 @@ button, input, textarea, select {
 
 /* 工具卡片 */
 .tool-card {
-  display: flex;
-  gap: 12px;
-  padding: 16px;
+  position: relative;
   background: var(--bg-card);
   border: 1px solid var(--line);
   border-radius: var(--r-card);
   box-shadow: var(--shadow-card);
-  transition: border-color 0.15s ease, transform 0.15s ease;
+  transition: border-color 0.15s ease;
 }
 
 .tool-card:hover {
   border-color: var(--accent);
-  transform: translateY(-2px);
+}
+
+.tool-link {
+  display: flex;
+  gap: 12px;
+  padding: 16px;
+  padding-right: 38px;
+  color: inherit;
+}
+
+.tool-card:hover .tool-link {
   color: var(--text);
+}
+
+.tool-card:hover .tool-name {
+  color: var(--accent);
 }
 
 .tool-card .tool-icon {
@@ -614,6 +640,22 @@ button, input, textarea, select {
   border-color: var(--accent);
   color: var(--accent-contrast);
   font-weight: 600;
+}
+
+.filter-chip-fav {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.filter-chip-fav svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+}
+
+.filter-chip-fav[aria-pressed="true"] svg {
+  fill: currentColor;
 }
 
 .nav-search {
@@ -735,6 +777,69 @@ button, input, textarea, select {
   max-width: 62ch;
 }
 
+/* ---------- 收藏星标 ---------- */
+.fav-btn {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 29px;
+  height: 29px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-faint);
+  cursor: pointer;
+  transition: opacity 0.12s ease, color 0.12s ease;
+}
+
+.fav-btn svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+}
+
+.fav-btn:hover {
+  color: var(--amber);
+}
+
+.fav-btn.is-fav {
+  color: var(--amber);
+}
+
+.fav-btn.is-fav svg {
+  fill: var(--amber);
+  stroke: var(--amber);
+}
+
+/* 只在支持 hover 的设备上隐藏未收藏星标（触屏常显，保证可发现性） */
+@media (hover: hover) {
+  .fav-btn {
+    opacity: 0;
+  }
+
+  .site-card:hover .fav-btn,
+  .tool-card:hover .fav-btn,
+  .fav-btn:focus-visible,
+  .fav-btn.is-fav {
+    opacity: 1;
+  }
+}
+
+/* ---------- 键帽提示 ---------- */
+kbd {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  line-height: 1;
+  padding: 3px 5px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--bg-inset);
+  color: var(--text-soft);
+}
+
 /* ---------- 空状态 ---------- */
 .empty-state {
   padding: 48px 20px;
@@ -742,6 +847,10 @@ button, input, textarea, select {
   color: var(--text-soft);
   border: 1px dashed var(--line);
   border-radius: var(--r-card);
+}
+
+.empty-state .btn {
+  margin-top: 14px;
 }
 
 /* ---------- 页脚 ---------- */

@@ -84,5 +84,27 @@ const base = BASE;
       <slot />
     </main>
     <Footer locale={locale} />
+    <script>
+      import { bindFavoriteButtons } from '../lib/favorites';
+
+      // 收藏星标：全站统一绑定（首页 / 导航 / 工具页的卡片）
+      bindFavoriteButtons(document.body);
+
+      // "/" 聚焦页面上的搜索框（不在输入状态下时）
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+        const target = e.target as HTMLElement | null;
+        const typing =
+          !!target &&
+          (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable);
+        if (typing) return;
+        const input = document.querySelector<HTMLInputElement>('[data-search-locale] input, .nav-search input');
+        if (input) {
+          e.preventDefault();
+          input.focus();
+          input.select();
+        }
+      });
+    </script>
   </body>
 </html>

@@ -1,0 +1,245 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  input: t('tool.input', locale),
+  copy: t('tool.copy', locale),
+  copied: t('tool.copied', locale),
+  fail: t('tool.copyFail', locale),
+  clear: t('tool.clear', locale),
+  example: t('tool.example', locale),
+  copyJson: locale === 'zh' ? '复制为 JSON' : 'Copy as JSON',
+  live: locale === 'zh' ? '输入即解析' : 'Parsed as you type',
+  scheme: locale === 'zh' ? '协议' : 'Scheme',
+  host: locale === 'zh' ? '主机' : 'Host',
+  path: locale === 'zh' ? '路径' : 'Path',
+  hash: locale === 'zh' ? '锚点' : 'Fragment',
+  paramKey: locale === 'zh' ? '参数' : 'Parameter',
+  paramValue: locale === 'zh' ? '值（已解码）' : 'Value (decoded)',
+  noParams: locale === 'zh' ? '这个 URL 没有 query 参数' : 'This URL has no query parameters',
+  bad: locale === 'zh' ? 'URL 解析失败' : 'Failed to parse the URL',
+  empty: locale === 'zh' ? '请输入完整 URL' : 'Enter a full URL',
+};
+---
+
+<div
+  class="tool-wrap"
+  data-tool="url-params"
+  data-t-bad={L.bad}
+  data-t-empty={L.empty}
+  data-t-noparams={L.noParams}
+  data-locale={locale}
+>
+  <div class="tool-bar">
+    <span class="field" style="color: var(--text-faint);">{L.live}</span>
+    <span class="spacer"></span>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="example">{L.example}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="clear">{L.clear}</button>
+  </div>
+
+  <div class="tool-io single">
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="up-in">{L.input}</label>
+      </div>
+      <textarea
+        id="up-in"
+        class="tool-area"
+        spellcheck="false"
+        style="min-height: 96px; word-break: break-all;"
+        placeholder="https://example.com/search?q=AI%20%E5%B7%A5%E5%85%B7&lang=zh&page=2&lang=en#results"
+      ></textarea>
+      <p class="tool-status" data-status hidden></p>
+    </div>
+  </div>
+
+  <div class="form-out-list" data-overview style="margin-top: 14px; max-width: 920px;" hidden></div>
+
+  <div data-params-wrap style="margin-top: 14px;" hidden>
+    <div class="tool-pane" style="max-width: 920px;">
+      <div class="tool-pane-head">
+        <span class="pane-label">Query</span>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy-json data-copied={L.copied} data-fail={L.fail}>{L.copyJson}</button>
+        </div>
+      </div>
+      <div class="data-table-scroll" style="max-width: none; padding: 10px 12px;">
+        <table class="data-table" data-params-table>
+          <thead><tr><th style="width: 30%;">{L.paramKey}</th><th>{L.paramValue}</th></tr></thead>
+          <tbody data-params></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<style>
+  .form-out-list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 14px;
+  }
+
+  /* 动态生成的行没有 Astro scoped 属性，必须 :global */
+  :global(.form-out-list .ov-row) {
+    display: flex;
+    gap: 10px;
+    padding: 10px 12px;
+    background: var(--bg-card);
+    border: 1px solid var(--line);
+    border-radius: var(--r-card);
+    box-shadow: var(--shadow-card);
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    word-break: break-all;
+  }
+
+  :global(.form-out-list .ov-key) {
+    flex: none;
+    width: 52px;
+    color: var(--text-faint);
+  }
+
+  @media (max-width: 800px) {
+    .form-out-list {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+
+<script>
+  import { bindCopy, clearStatus, setStatus, trackUse } from '../../lib/tool-ui';
+  import { copyText } from '../../lib/dom';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="url-params"]');
+  if (root) {
+    const locale = root.dataset.locale === 'en' ? 'en' : 'zh';
+    const W = {
+      scheme: locale === 'en' ? 'Scheme' : '协议',
+      host: locale === 'en' ? 'Host' : '主机',
+      path: locale === 'en' ? 'Path' : '路径',
+      hash: locale === 'en' ? 'Fragment' : '锚点',
+      noParams: root.dataset.tNoparams ?? '',
+    };
+    const input = root.querySelector<HTMLTextAreaElement>('#up-in');
+    const status = root.querySelector<HTMLElement>('[data-status]');
+    const overview = root.querySelector<HTMLElement>('[data-overview]');
+    const paramsWrap = root.querySelector<HTMLElement>('[data-params-wrap]');
+    const paramsBody = root.querySelector<HTMLElement>('[data-params]');
+    const copyJsonBtn = root.querySelector<HTMLButtonElement>('[data-copy-json]');
+    let lastParams: [string, string][] = [];
+
+    const render = () => {
+      if (!input || !overview || !paramsWrap || !paramsBody || !status) return;
+      const raw = input.value.trim();
+      overview.hidden = true;
+      paramsWrap.hidden = true;
+      overview.innerHTML = '';
+      paramsBody.innerHTML = '';
+      lastParams = [];
+      if (!raw) {
+        clearStatus(status);
+        return;
+      }
+      let url: URL;
+      try {
+        url = new URL(raw);
+      } catch (err) {
+        setStatus(status, 'error', `${root.dataset.tBad ?? ''}: ${err instanceof Error ? err.message : ''}`);
+        return;
+      }
+      clearStatus(status);
+
+      overview.hidden = false;
+      const rows: [string, string][] = [
+        [W.scheme, url.protocol.replace(':', '')],
+        [W.host, url.host || '—'],
+        [W.path, url.pathname || '/'],
+      ];
+      if (url.hash) rows.push([W.hash, url.hash]);
+      for (const [k, v] of rows) {
+        const row = document.createElement('div');
+        row.className = 'ov-row';
+        const key = document.createElement('span');
+        key.className = 'ov-key';
+        key.textContent = k;
+        const val = document.createElement('span');
+        val.textContent = v;
+        row.append(key, val);
+        overview.append(row);
+      }
+
+      const params: [string, string][] = [];
+      url.searchParams.forEach((value, key) => params.push([key, value]));
+      lastParams = params;
+      paramsWrap.hidden = false;
+      if (params.length === 0) {
+        const tr = document.createElement('tr');
+        const td = document.createElement('td');
+        td.colSpan = 2;
+        td.style.color = 'var(--text-faint)';
+        td.textContent = W.noParams;
+        tr.append(td);
+        paramsBody.append(tr);
+        return;
+      }
+      for (const [key, value] of params) {
+        const tr = document.createElement('tr');
+        const tdKey = document.createElement('td');
+        tdKey.textContent = key;
+        const tdVal = document.createElement('td');
+        tdVal.style.whiteSpace = 'normal';
+        tdVal.style.wordBreak = 'break-all';
+        tdVal.textContent = value;
+        tr.append(tdKey, tdVal);
+        paramsBody.append(tr);
+      }
+      trackUse('url-params', 'parse');
+    };
+
+    let timer = 0;
+    input?.addEventListener('input', () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(render, 180);
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!input) return;
+        if (btn.dataset.action === 'example') {
+          input.value =
+            'https://example.com/search?q=AI%20%E5%B7%A5%E5%85%B7&lang=zh&page=2&lang=en&from=https%3A%2F%2Fref.example.com%2Fp#results';
+        } else {
+          input.value = '';
+        }
+        render();
+      });
+    });
+
+    copyJsonBtn?.addEventListener('click', () => {
+      const obj: Record<string, string | string[]> = {};
+      for (const [k, v] of lastParams) {
+        if (k in obj) {
+          if (Array.isArray(obj[k])) (obj[k] as string[]).push(v);
+          else obj[k] = [obj[k] as string, v];
+        } else {
+          obj[k] = v;
+        }
+      }
+      void copyText(JSON.stringify(obj, null, 2)).then((ok) => {
+        const label = copyJsonBtn.textContent ?? '';
+        copyJsonBtn.textContent = ok ? (copyJsonBtn.dataset.copied ?? '✓') : (copyJsonBtn.dataset.fail ?? '✗');
+        window.setTimeout(() => (copyJsonBtn.textContent = label), 1600);
+      });
+      trackUse('url-params', 'copy-json');
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
+      bindCopy(btn, () => input?.value ?? '');
+    });
+  }
+</script>

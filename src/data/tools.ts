@@ -98,6 +98,33 @@ export const TOOLS: ToolMeta[] = [
     },
   },
   {
+    slug: 'json-to-typescript',
+    category: 'json',
+    icon: 'types',
+    title: { zh: 'JSON 转 TypeScript', en: 'JSON to TypeScript' },
+    desc: {
+      zh: '从 JSON 生成 TypeScript interface 定义，嵌套对象自动拆分为独立类型，即贴即用',
+      en: 'Generate TypeScript interfaces from JSON, with nested objects split into named types',
+    },
+    intro: {
+      zh: [
+        '调用没有文档的接口时，先拿返回的 JSON 生成一套 TypeScript 类型，是补齐类型定义的省力路径。粘贴 JSON，点转换，即可得到可直接放进项目的 interface 代码。',
+        '生成规则：对象生成 interface；嵌套对象按字段名生成大驼峰命名的独立类型并相互引用；数组取元素类型，元素类型不一致时取并集；null / string / number / boolean 对应基本类型；不合法的标识符会自动加引号。',
+        '生成结果是“最小可用”的定义——字段的具体业务含义仍需你结合接口场景补充注释。类型名冲突时自动追加序号。',
+      ],
+      en: [
+        'When an API has no docs, generating TypeScript types from a sample response is the fastest way to get a typed client. Paste JSON, hit convert, and get interface code ready for your project.',
+        'Rules: objects become interfaces; nested objects become separately named PascalCase types referencing each other; arrays use the element type, or a union when elements differ; null/string/number/boolean map to primitives; invalid identifiers get quoted.',
+        'The output is a minimal usable definition — field-level business meaning still needs your comments. Name conflicts get a numeric suffix.',
+      ],
+    },
+    keywords: {
+      zh: ['json转typescript', 'json生成类型', 'ts类型生成', 'json转interface'],
+      en: ['json to typescript', 'json to interface', 'generate ts types'],
+    },
+    featured: true,
+  },
+  {
     slug: 'base64',
     category: 'dev',
     icon: 'binary',
@@ -148,6 +175,84 @@ export const TOOLS: ToolMeta[] = [
     keywords: {
       zh: ['url编码', 'url解码', 'urlencode', 'urldecode', '百分号编码'],
       en: ['url encode', 'url decode', 'percent encoding'],
+    },
+  },
+  {
+    slug: 'url-params',
+    category: 'dev',
+    icon: 'params',
+    title: { zh: 'URL 参数解析', en: 'URL parameter parser' },
+    desc: {
+      zh: '把 URL 拆解为协议、主机、路径与参数表，参数值自动解码，可一键复制为 JSON',
+      en: 'Break a URL into scheme, host, path, and a decoded parameter table, copyable as JSON',
+    },
+    intro: {
+      zh: [
+        '排查带参数的链接时，肉眼读 query 串效率很低。把完整 URL 粘贴进来，协议、主机、路径、锚点与全部参数即刻拆成表格，参数值自动做百分号解码。',
+        '重复出现的同名参数各占一行；表格右上方提供“复制为 JSON”，方便把解析结果直接放进代码或文档。',
+        '解析基于浏览器原生 URL 构造器，与运行时行为一致；解析不了的地址会直接给出错误原因。',
+      ],
+      en: [
+        'Reading a long query string by eye is slow. Paste the full URL and the scheme, host, path, fragment, and every parameter unfold into a table, values percent-decoded automatically.',
+        'Repeated parameter names each get a row; “Copy as JSON” puts the parsed result straight into your code or docs.',
+        'Parsing uses the browser’s native URL constructor — identical to runtime behavior; invalid URLs surface the actual error.',
+      ],
+    },
+    keywords: {
+      zh: ['url解析', '参数解析', 'query参数', 'url参数表'],
+      en: ['url parser', 'query params', 'parse url online'],
+    },
+  },
+  {
+    slug: 'jwt-decoder',
+    category: 'dev',
+    icon: 'key',
+    title: { zh: 'JWT 解码器', en: 'JWT decoder' },
+    desc: {
+      zh: '解码 JWT 的 Header 与 Payload，exp/iat 自动转为可读时间并给出过期状态',
+      en: 'Decode a JWT’s header and payload, with exp/iat as readable times and expiry state',
+    },
+    intro: {
+      zh: [
+        'JSON Web Token 是无状态的授权凭证，由 Header、Payload、Signature 三段以点号连接的 Base64URL 文本构成。调试登录态时，把令牌粘贴进来即可看到实际生效的负载内容。',
+        '工具实时解码：Header 与 Payload 美化为可读 JSON；Payload 中的 exp（过期时间）、nbf、iat 等标准声明会同时显示为本地时间，并标注当前令牌是否已过期。',
+        '注意：本工具只做解码展示，不校验签名，无法判断令牌是否被篡改。生产环境请始终在服务端验证签名。',
+      ],
+      en: [
+        'A JSON Web Token is a stateless auth credential: header, payload, and signature, dot-joined Base64URL. When debugging a login session, paste the token to see what the payload actually says.',
+        'Decoding is live: header and payload pretty-print as JSON; standard claims like exp, nbf, and iat also render as local times, with the token’s expiry state called out.',
+        'Note: this tool decodes only — it does not verify the signature, so it cannot tell if the token was tampered with. Always verify signatures server-side in production.',
+      ],
+    },
+    keywords: {
+      zh: ['jwt解码', 'jwt解析', 'jsonwebtoken', 'jwt在线解码'],
+      en: ['jwt decoder', 'jwt parser', 'decode jwt online'],
+    },
+  },
+  {
+    slug: 'text-diff',
+    category: 'dev',
+    icon: 'diff',
+    title: { zh: '文本对比', en: 'Text diff' },
+    desc: {
+      zh: '逐行对比两段文本的差异，删除标红、新增标绿，附增删行数统计',
+      en: 'Line-by-line diff with deletions in red, additions in green, and change counts',
+    },
+    intro: {
+      zh: [
+        '排查配置改动、对比两版文案时，逐行 diff 是最直观的方式。把两段文本分别贴进左右输入框，差异即刻呈现：删除的行标红、新增的行标绿，并给出增删行数统计。',
+        '算法为经典 LCS（最长公共子序列）行级对比，纯浏览器本地计算。任一侧超过 2000 行时会提示截断，避免页面卡顿。',
+        '行级 diff 只关心整行的增删：一行里只改一个词，也会表现为一删一增。需要字级对比时请使用字级 diff 工具。',
+      ],
+      en: [
+        'For config changes and copy revisions, a line diff is the most legible view. Paste two texts side by side and the differences appear instantly: removed lines in red, added lines in green, with change counts.',
+        'The algorithm is a classic LCS line diff, computed entirely in the browser. Sides beyond 2,000 lines are truncated with a notice to keep the page responsive.',
+        'A line diff only tracks whole lines: a one-word edit shows as one deletion plus one addition. Use a character-level tool when you need finer granularity.',
+      ],
+    },
+    keywords: {
+      zh: ['文本对比', 'diff在线', '文本差异比较', '文件比较'],
+      en: ['text diff', 'diff online', 'compare text online'],
     },
   },
   {

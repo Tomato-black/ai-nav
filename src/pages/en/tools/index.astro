@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import ToolCard from '../../../components/ToolCard.astro';
+import Icon from '../../../components/Icon.astro';
 import { TOOLS, TOOL_COUNT, type ToolCategory } from '../../../data/tools';
 import { t } from '../../../i18n/ui';
 
@@ -36,10 +37,20 @@ const jsonLd = {
   </div>
 
   <div class="section container">
+    <div class="filter-bar" data-tools-filter>
+      <button type="button" class="filter-chip" data-tcat="" aria-pressed="true">
+        {t('nav.filter.all', locale)}
+      </button>
+      <button type="button" class="filter-chip filter-chip-fav" data-tcat="__fav__" aria-pressed="false">
+        <Icon name="star" />
+        {t('fav.mine', locale)}
+      </button>
+    </div>
+
     {groups.map((g) => {
       const tools = TOOLS.filter((tool) => tool.category === g.id);
       return (
-        <section class="category-block" aria-labelledby={`toolcat-${g.id}`}>
+        <section class="category-block" data-toolcat-section aria-labelledby={`toolcat-${g.id}`}>
           <div class="category-head">
             <h2 id={`toolcat-${g.id}`}>{t(g.key, locale)}</h2>
             <span class="category-count">{tools.length}</span>
@@ -52,5 +63,46 @@ const jsonLd = {
         </section>
       );
     })}
+
+    <p class="empty-state" data-tools-empty hidden>{t('fav.empty', locale)}</p>
   </div>
 </BaseLayout>
+
+<script>
+  import { getFavorites } from '../../../lib/favorites';
+
+  const root = document.querySelector<HTMLElement>('[data-tools-filter]');
+  if (root) {
+    const chips = Array.from(root.querySelectorAll<HTMLButtonElement>('.filter-chip'));
+    const cards = Array.from(document.querySelectorAll<HTMLElement>('.tool-card'));
+    const sections = Array.from(document.querySelectorAll<HTMLElement>('[data-toolcat-section]'));
+    const emptyEl = document.querySelector<HTMLElement>('[data-tools-empty]');
+    let active = '';
+
+    const apply = () => {
+      const favSet = new Set(getFavorites());
+      let visible = 0;
+      for (const card of cards) {
+        const id = card.querySelector('[data-fav]')?.getAttribute('data-fav') ?? '';
+        const ok = !active || favSet.has(id);
+        card.hidden = !ok;
+        if (ok) visible += 1;
+      }
+      for (const s of sections) s.hidden = !s.querySelector('.tool-card:not([hidden])');
+      if (emptyEl) emptyEl.hidden = !(active === '__fav__' && visible === 0);
+    };
+    apply();
+
+    for (const chip of chips) {
+      chip.addEventListener('click', () => {
+        for (const c of chips) c.setAttribute('aria-pressed', String(c === chip));
+        active = chip.dataset.tcat ?? '';
+        apply();
+      });
+    }
+
+    document.addEventListener('favorites-changed', () => {
+      if (active === '__fav__') apply();
+    });
+  }
+</script>

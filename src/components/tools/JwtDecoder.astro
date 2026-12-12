@@ -1,0 +1,228 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  input: t('tool.input', locale),
+  copy: t('tool.copy', locale),
+  copied: t('tool.copied', locale),
+  fail: t('tool.copyFail', locale),
+  clear: t('tool.clear', locale),
+  example: t('tool.example', locale),
+  live: locale === 'zh' ? '输入即解码' : 'Decoded as you type',
+  header: 'Header',
+  payload: 'Payload',
+  signature: 'Signature',
+  claims: locale === 'zh' ? '时间声明' : 'Time claims',
+  statusValid: locale === 'zh' ? '有效' : 'Valid',
+  statusExpired: locale === 'zh' ? '已过期' : 'Expired',
+  statusNotYet: locale === 'zh' ? '尚未生效' : 'Not yet valid',
+  badFormat: locale === 'zh' ? '格式不对：JWT 应形如 xxx.yyy.zzz' : 'Bad format: a JWT looks like xxx.yyy.zzz',
+  badJson: locale === 'zh' ? '段内容不是合法 JSON' : 'Segment is not valid JSON',
+  warn: locale === 'zh' ? '仅解码展示，不校验签名' : 'Decode only — signature not verified',
+  empty: locale === 'zh' ? '请粘贴 JWT' : 'Paste a JWT',
+};
+---
+
+<div
+  class="tool-wrap"
+  data-tool="jwt-decoder"
+  data-t-badformat={L.badFormat}
+  data-t-badjson={L.badJson}
+  data-t-empty={L.empty}
+  data-locale={locale}
+>
+  <div class="tool-bar">
+    <span class="field" style="color: var(--text-faint);">{L.live}</span>
+    <span class="spacer"></span>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="example">{L.example}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="clear">{L.clear}</button>
+  </div>
+
+  <div class="tool-io single">
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="jwt-in">{L.input}</label>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy="#jwt-in" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <textarea
+        id="jwt-in"
+        class="tool-area"
+        spellcheck="false"
+        style="min-height: 130px; word-break: break-all;"
+        placeholder="eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U"
+      ></textarea>
+      <p class="tool-status" data-status hidden></p>
+    </div>
+  </div>
+
+  <div class="tool-results" data-results style="margin-top: 14px;" hidden>
+    <div class="result-row">
+      <span class="result-label">{L.header}</span>
+      <span class="result-value" data-seg="header"></span>
+      <button type="button" class="btn btn-sm btn-secondary" data-copy-seg="header" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+    </div>
+    <div class="result-row">
+      <span class="result-label">{L.payload}</span>
+      <span class="result-value" data-seg="payload"></span>
+      <button type="button" class="btn btn-sm btn-secondary" data-copy-seg="payload" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+    </div>
+    <div class="result-row">
+      <span class="result-label">{L.signature}</span>
+      <span class="result-value" data-seg="signature" style="word-break: break-all;"></span>
+    </div>
+  </div>
+
+  <div class="data-table-scroll" data-claims-wrap hidden style="margin-top: 8px;">
+    <table class="data-table">
+      <thead><tr><th style="width: 90px;">Claim</th><th>Unix</th><th>{locale === 'zh' ? '本地时间' : 'Local time'}</th><th style="width: 110px;">{locale === 'zh' ? '状态' : 'Status'}</th></tr></thead>
+      <tbody data-claims></tbody>
+    </table>
+  </div>
+
+  <p class="search-hint" style="text-align: left; margin-top: 10px;">⚠ {L.warn}</p>
+</div>
+
+<style>
+  .result-row {
+    align-items: flex-start;
+  }
+  .result-row .result-label {
+    margin-top: 2px;
+  }
+</style>
+
+<script>
+  import { bindCopy, clearStatus, setStatus, trackUse } from '../../lib/tool-ui';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="jwt-decoder"]');
+  if (root) {
+    const locale = root.dataset.locale === 'en' ? 'en' : 'zh';
+    const W = {
+      valid: locale === 'en' ? 'Valid' : '有效',
+      expired: locale === 'en' ? 'Expired' : '已过期',
+      notYet: locale === 'en' ? 'Not yet valid' : '尚未生效',
+      now: locale === 'en' ? 'now' : '现在',
+    };
+    const input = root.querySelector<HTMLTextAreaElement>('#jwt-in');
+    const status = root.querySelector<HTMLElement>('[data-status]');
+    const results = root.querySelector<HTMLElement>('[data-results]');
+    const claimsWrap = root.querySelector<HTMLElement>('[data-claims-wrap]');
+    const claimsBody = root.querySelector<HTMLElement>('[data-claims]');
+    const segEls = new Map<string, HTMLElement>();
+    root.querySelectorAll<HTMLElement>('[data-seg]').forEach((el) => segEls.set(el.dataset.seg ?? '', el));
+
+    /** Base64URL 段 → 字符串 */
+    const b64urlToStr = (s: string): string => {
+      const norm = s.replace(/-/g, '+').replace(/_/g, '/');
+      return atob(norm);
+    };
+
+    const render = () => {
+      if (!input || !results || !claimsWrap || !claimsBody || !status) return;
+      const token = input.value.trim();
+      claimsWrap.hidden = true;
+      results.hidden = true;
+      claimsBody.innerHTML = '';
+      if (!token) {
+        clearStatus(status);
+        return;
+      }
+      const parts = token.split('.');
+      if (parts.length !== 3 || parts.some((p) => !p)) {
+        setStatus(status, 'error', root.dataset.tBadformat ?? '');
+        return;
+      }
+      let header: Record<string, unknown>;
+      let payload: Record<string, unknown>;
+      try {
+        header = JSON.parse(b64urlToStr(parts[0])) as Record<string, unknown>;
+        payload = JSON.parse(b64urlToStr(parts[1])) as Record<string, unknown>;
+      } catch {
+        setStatus(status, 'error', root.dataset.tBadjson ?? '');
+        return;
+      }
+      clearStatus(status);
+      results.hidden = false;
+      segEls.get('header')!.textContent = JSON.stringify(header, null, 2);
+      segEls.get('payload')!.textContent = JSON.stringify(payload, null, 2);
+      segEls.get('signature')!.textContent = parts[2];
+
+      // 时间声明：exp / nbf / iat
+      const now = Math.floor(Date.now() / 1000);
+      const timeClaims: [string, number][] = [];
+      for (const key of ['exp', 'nbf', 'iat']) {
+        const v = payload[key];
+        if (typeof v === 'number') timeClaims.push([key, v]);
+      }
+      if (timeClaims.length > 0) {
+        claimsWrap.hidden = false;
+        const dtFmt = new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'zh-CN', {
+          dateStyle: 'medium',
+          timeStyle: 'medium',
+        });
+        for (const [key, ts] of timeClaims) {
+          const tr = document.createElement('tr');
+          const tdKey = document.createElement('td');
+          tdKey.textContent = key;
+          const tdUnix = document.createElement('td');
+          tdUnix.className = 'num';
+          tdUnix.textContent = String(ts);
+          const tdTime = document.createElement('td');
+          tdTime.className = 'num';
+          tdTime.textContent = dtFmt.format(new Date(ts * 1000));
+          const tdStatus = document.createElement('td');
+          if (key === 'exp') {
+            tdStatus.textContent = ts < now ? W.expired : W.valid;
+            tdStatus.style.color = ts < now ? 'var(--danger)' : 'var(--ok)';
+          } else if (key === 'nbf') {
+            tdStatus.textContent = ts > now ? W.notYet : W.valid;
+            tdStatus.style.color = ts > now ? 'var(--amber)' : 'var(--ok)';
+          } else {
+            tdStatus.textContent = W.now;
+            tdStatus.style.color = 'var(--text-faint)';
+          }
+          tr.append(tdKey, tdUnix, tdTime, tdStatus);
+          claimsBody.append(tr);
+        }
+      }
+      trackUse('jwt-decoder', 'decode');
+    };
+
+    let timer = 0;
+    input?.addEventListener('input', () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(render, 180);
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!input) return;
+        if (btn.dataset.action === 'example') {
+          // header {alg:HS256} + payload {sub, name, iat, exp 一年后}
+          const b64 = (o: unknown) =>
+            btoa(JSON.stringify(o)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+          const exp = Math.floor(Date.now() / 1000) + 86400 * 365;
+          const iat = Math.floor(Date.now() / 1000) - 86400 * 30;
+          input.value = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: '1234567890', name: '张三', admin: true, iat, exp })}.do-zjgNryP4J3jVmNHl0w5N_fake_signature_HsR8U`;
+        } else {
+          input.value = '';
+        }
+        render();
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-copy-seg]').forEach((btn) => {
+      const seg = btn.dataset.copySeg ?? '';
+      bindCopy(btn, () => segEls.get(seg)?.textContent ?? '');
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
+      bindCopy(btn, () => input?.value ?? '');
+    });
+  }
+</script>

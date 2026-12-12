@@ -14,18 +14,26 @@ import HashTool from './HashTool.astro';
 import TokenCounter from './TokenCounter.astro';
 import PromptLibrary from './PromptLibrary.astro';
 import AiPriceCalc from './AiPriceCalc.astro';
+import JwtDecoder from './JwtDecoder.astro';
+import JsonToTs from './JsonToTs.astro';
+import TextDiff from './TextDiff.astro';
+import UrlParams from './UrlParams.astro';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export const TOOL_COMPONENTS: Record<string, any> = {
   'json-formatter': JsonFormat,
   'json-yaml': JsonYaml,
   'json-xml': JsonXml,
+  'json-to-typescript': JsonToTs,
   base64: Base64,
   'url-codec': UrlCodec,
+  'url-params': UrlParams,
   timestamp: Timestamp,
   uuid: Uuid,
   'regex-tester': RegexTester,
   hash: HashTool,
+  'jwt-decoder': JwtDecoder,
+  'text-diff': TextDiff,
   'token-counter': TokenCounter,
   'prompt-templates': PromptLibrary,
   'ai-price-calculator': AiPriceCalc,
