@@ -1,0 +1,141 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  input: t('tool.input', locale),
+  output: t('tool.output', locale),
+  copy: t('tool.copy', locale),
+  copied: t('tool.copied', locale),
+  fail: t('tool.copyFail', locale),
+  clear: t('tool.clear', locale),
+  example: t('tool.example', locale),
+  dedupe: locale === 'zh' ? '去重 →' : 'Dedupe →',
+  mode: locale === 'zh' ? '模式' : 'Mode',
+  modeLine: locale === 'zh' ? '按行去重' : 'By line',
+  modeWord: locale === 'zh' ? '整篇去重（词/句）' : 'Whole text (words)',
+  ignoreCase: locale === 'zh' ? '忽略大小写' : 'Ignore case',
+  trim: locale === 'zh' ? '忽略首尾空格' : 'Trim whitespace',
+  stat: locale === 'zh' ? '已去除 {n} 条重复' : '{n} duplicates removed',
+  empty: locale === 'zh' ? '请先输入文本' : 'Paste some text first',
+};
+---
+
+<div
+  class="tool-wrap"
+  data-tool="text-dedupe"
+  data-t-stat={L.stat}
+  data-t-empty={L.empty}
+>
+  <div class="tool-bar">
+    <button type="button" class="btn btn-sm" data-action="dedupe">{L.dedupe}</button>
+    <span class="spacer"></span>
+    <label class="field">
+      {L.mode}
+      <select data-mode>
+        <option value="line">{L.modeLine}</option>
+        <option value="word">{L.modeWord}</option>
+      </select>
+    </label>
+    <label class="field"><input type="checkbox" data-ignore-case /> {L.ignoreCase}</label>
+    <label class="field"><input type="checkbox" data-trim checked /> {L.trim}</label>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="example">{L.example}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="clear">{L.clear}</button>
+  </div>
+
+  <div class="tool-io">
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="td-in">{L.input}</label>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy="#td-in" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="td-in" class="tool-area" spellcheck="false"></textarea>
+      <p class="tool-status" data-status hidden></p>
+    </div>
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="td-out">{L.output}</label>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy="#td-out" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="td-out" class="tool-area" spellcheck="false" readonly></textarea>
+    </div>
+  </div>
+</div>
+
+<script>
+  import { bindCopy, clearStatus, setStatus, trackUse } from '../../lib/tool-ui';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="text-dedupe"]');
+  if (root) {
+    const input = root.querySelector<HTMLTextAreaElement>('#td-in');
+    const output = root.querySelector<HTMLTextAreaElement>('#td-out');
+    const status = root.querySelector<HTMLElement>('[data-status]');
+    const modeSel = root.querySelector<HTMLSelectElement>('[data-mode]');
+    const ignoreCase = root.querySelector<HTMLInputElement>('[data-ignore-case]');
+    const trim = root.querySelector<HTMLInputElement>('[data-trim]');
+
+    const dedupe = () => {
+      if (!input || !output || !status) return;
+      const src = input.value;
+      if (!src) {
+        setStatus(status, 'info', root.dataset.tEmpty ?? '');
+        return;
+      }
+      const norm = (s: string): string => {
+        let x = trim?.checked !== false ? s.trim() : s;
+        if (ignoreCase?.checked) x = x.toLowerCase();
+        return x;
+      };
+      let items: string[];
+      if (modeSel?.value === 'line') {
+        items = src.split('\n');
+      } else {
+        items = src.split(/\s+/).filter((s) => s.trim() !== '');
+      }
+      const seen = new Set<string>();
+      const kept: string[] = [];
+      for (const item of items) {
+        const key = norm(item);
+        if (modeSel?.value === 'line' && key === '' && item === '') {
+          // 保留空行结构
+          if (kept[kept.length - 1] !== '') kept.push(item);
+          continue;
+        }
+        if (seen.has(key)) continue;
+        seen.add(key);
+        kept.push(item);
+      }
+      output.value = modeSel?.value === 'line' ? kept.join('\n') : kept.join(' ');
+      const removed = items.length - kept.length;
+      setStatus(status, 'ok', (root.dataset.tStat ?? '{n}').replace('{n}', String(removed)));
+      trackUse('text-dedupe', modeSel?.value ?? 'line');
+    };
+
+    root.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.action;
+        if (mode === 'dedupe') dedupe();
+        else if (mode === 'clear') {
+          if (input) input.value = '';
+          if (output) output.value = '';
+          clearStatus(status);
+        } else if (mode === 'example' && input) {
+          input.value = 'chatgpt\nClaude\ngemini\nChatGPT\nclaude\nDeepSeek\ngemini\nkimi';
+          dedupe();
+        }
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
+      const sel = btn.dataset.copy ?? '';
+      bindCopy(btn, () => root.querySelector<HTMLTextAreaElement>(sel)?.value ?? '');
+    });
+  }
+</script>

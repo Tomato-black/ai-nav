@@ -1,0 +1,163 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  choose: locale === 'zh' ? '选择图片' : 'Choose image',
+  format: locale === 'zh' ? '目标格式' : 'Target format',
+  quality: locale === 'zh' ? '质量' : 'Quality',
+  maxWidth: locale === 'zh' ? '最大宽度（px）' : 'Max width (px)',
+  download: locale === 'zh' ? '下载' : 'Download',
+  before: locale === 'zh' ? '原始' : 'Original',
+  after: locale === 'zh' ? '处理后' : 'Result',
+  note: locale === 'zh' ? '图片在浏览器本地处理，不会上传' : 'Processed locally in your browser — nothing uploads',
+  ratio: locale === 'zh' ? '体积变化' : 'Size change',
+  none: locale === 'zh' ? '还没有选择图片' : 'No image selected yet',
+};
+---
+
+<div class="tool-wrap" data-tool="image-convert" data-locale={locale}>
+  <div class="tool-bar">
+    <label class="btn btn-sm" style="cursor: pointer;">
+      {L.choose}
+      <input type="file" data-file accept="image/*" style="display: none;" />
+    </label>
+    <span class="spacer"></span>
+    <label class="field">
+      {L.format}
+      <select data-format>
+        <option value="image/png">PNG</option>
+        <option value="image/jpeg" selected>JPEG</option>
+        <option value="image/webp">WebP</option>
+      </select>
+    </label>
+    <label class="field">
+      {L.quality}
+      <input type="range" data-quality min="0.1" max="1" step="0.05" value="0.8" style="width: 110px;" />
+      <span data-quality-val style="font-family: var(--font-mono); width: 38px;">80%</span>
+    </label>
+    <label class="field">
+      {L.maxWidth}
+      <input type="number" data-max-width placeholder="不限" min="16" style="width: 88px;" />
+    </label>
+    <button type="button" class="btn btn-sm" data-action="download">{L.download}</button>
+  </div>
+
+  <div class="form-grid" style="max-width: 920px;">
+    <div class="form-card">
+      <h3>{L.before} · <span data-before-size style="font-family: var(--font-mono); color: var(--text-faint); font-weight: 400; font-size: 0.8125rem;">—</span></h3>
+      <div data-before-preview style="min-height: 140px; display: grid; place-items: center; background: var(--bg-inset); border-radius: var(--r-ctl); color: var(--text-faint); font-size: 0.8125rem;">{L.none}</div>
+    </div>
+    <div class="form-card">
+      <h3>{L.after} · <span data-after-size style="font-family: var(--font-mono); color: var(--accent); font-weight: 400; font-size: 0.8125rem;">—</span> <span data-ratio style="font-family: var(--font-mono); font-size: 0.75rem;"></span></h3>
+      <div data-after-preview style="min-height: 140px; display: grid; place-items: center; background: var(--bg-inset); border-radius: var(--r-ctl); color: var(--text-faint); font-size: 0.8125rem;">{L.none}</div>
+    </div>
+  </div>
+  <p class="search-hint" style="text-align: left; margin-top: 10px;">🖼 {L.note}</p>
+</div>
+
+<script>
+  import { trackUse } from '../../lib/tool-ui';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="image-convert"]');
+  if (root) {
+    const fileInput = root.querySelector<HTMLInputElement>('[data-file]');
+    const formatEl = root.querySelector<HTMLSelectElement>('[data-format]');
+    const qualityEl = root.querySelector<HTMLInputElement>('[data-quality]');
+    const qualityVal = root.querySelector<HTMLElement>('[data-quality-val]');
+    const maxWidthEl = root.querySelector<HTMLInputElement>('[data-max-width]');
+    const beforePreview = root.querySelector<HTMLElement>('[data-before-preview]');
+    const afterPreview = root.querySelector<HTMLElement>('[data-after-preview]');
+    const beforeSize = root.querySelector<HTMLElement>('[data-before-size]');
+    const afterSize = root.querySelector<HTMLElement>('[data-after-size]');
+    const ratioEl = root.querySelector<HTMLElement>('[data-ratio]');
+
+    const fmtSize = (n: number): string => (n > 1048576 ? `${(n / 1048576).toFixed(2)} MB` : `${(n / 1024).toFixed(1)} KB`);
+    let source: HTMLImageElement | null = null;
+    let sourceFile: File | null = null;
+    let resultBlob: Blob | null = null;
+
+    const process = () => {
+      if (!source || !afterPreview) return;
+      const maxW = Number(maxWidthEl?.value ?? 0) || source.naturalWidth;
+      const w = Math.min(source.naturalWidth, maxW);
+      const h = Math.round(source.naturalHeight * (w / source.naturalWidth));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      // JPEG 无透明通道，铺白底
+      if (formatEl?.value === 'image/jpeg') {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+      }
+      ctx.drawImage(source, 0, 0, w, h);
+      canvas.toBlob(
+        (blob) => {
+          if (!blob) return;
+          resultBlob = blob;
+          const url = URL.createObjectURL(blob);
+          afterPreview.innerHTML = '';
+          const img = document.createElement('img');
+          img.src = url;
+          img.style.maxWidth = '100%';
+          img.style.maxHeight = '220px';
+          img.style.borderRadius = '8px';
+          afterPreview.append(img);
+          if (afterSize) afterSize.textContent = fmtSize(blob.size);
+          if (ratioEl && sourceFile) {
+            const delta = ((blob.size - sourceFile.size) / sourceFile.size) * 100;
+            ratioEl.textContent = `${delta > 0 ? '+' : ''}${delta.toFixed(0)}%`;
+            ratioEl.style.color = delta > 0 ? 'var(--danger)' : 'var(--ok)';
+          }
+        },
+        formatEl?.value ?? 'image/jpeg',
+        Number(qualityEl?.value ?? 0.8),
+      );
+    };
+
+    fileInput?.addEventListener('change', () => {
+      const file = fileInput.files?.[0];
+      if (!file || !beforePreview) return;
+      sourceFile = file;
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        source = img;
+        beforePreview.innerHTML = '';
+        const clone = document.createElement('img');
+        clone.src = url;
+        clone.style.maxWidth = '100%';
+        clone.style.maxHeight = '220px';
+        clone.style.borderRadius = '8px';
+        beforePreview.append(clone);
+        if (beforeSize) beforeSize.textContent = fmtSize(file.size);
+        process();
+      };
+      img.src = url;
+    });
+
+    const onQuality = () => {
+      if (qualityVal && qualityEl) qualityVal.textContent = `${Math.round(Number(qualityEl.value) * 100)}%`;
+      process();
+    };
+    qualityEl?.addEventListener('input', onQuality);
+    formatEl?.addEventListener('change', process);
+    maxWidthEl?.addEventListener('input', process);
+
+    root.querySelector<HTMLButtonElement>('[data-action="download"]')?.addEventListener('click', () => {
+      if (!resultBlob) return;
+      const ext = (formatEl?.value ?? 'image/jpeg').split('/')[1].replace('jpeg', 'jpg');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(resultBlob);
+      a.download = `converted.${ext}`;
+      a.click();
+      window.setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+      trackUse('image-convert', 'download');
+    });
+  }
+</script>

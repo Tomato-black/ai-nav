@@ -1,0 +1,146 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  input: t('tool.input', locale),
+  copy: t('tool.copy', locale),
+  copied: t('tool.copied', locale),
+  fail: t('tool.copyFail', locale),
+  clear: t('tool.clear', locale),
+  example: t('tool.example', locale),
+  key: locale === 'zh' ? '密钥' : 'Key',
+  live: locale === 'zh' ? '输入即计算' : 'Computed as you type',
+};
+---
+
+<div class="tool-wrap" data-tool="hmac">
+  <div class="tool-bar">
+    <span class="field" style="color: var(--text-faint);">{L.live}</span>
+    <span class="spacer"></span>
+    <label class="field">
+      {L.key}
+      <input type="text" data-hmac-key placeholder="secret" spellcheck="false" style="width: 200px; font-family: var(--font-mono);" />
+    </label>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="example">{L.example}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="clear">{L.clear}</button>
+  </div>
+
+  <div class="tool-io single">
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="hmac-in">{L.input}</label>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy="#hmac-in" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="hmac-in" class="tool-area" spellcheck="false" placeholder="message to sign"></textarea>
+    </div>
+  </div>
+
+  <div class="tool-results" style="margin-top: 14px;">
+    {['HMAC-SHA256', 'HMAC-SHA512', 'HMAC-SHA1', 'HMAC-MD5'].map((algo) => (
+      <div class="result-row">
+        <span class="result-label" style="width: 108px;">{algo}</span>
+        <span class="result-value" data-hmac={algo.toLowerCase().replace('hmac-', '')}>—</span>
+        <button type="button" class="btn btn-sm btn-secondary" data-copy-hmac={algo.toLowerCase().replace('hmac-', '')} data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+      </div>
+    ))}
+  </div>
+</div>
+
+<script>
+  import { md5 } from '../../lib/md5';
+  import { bindCopy, trackUse } from '../../lib/tool-ui';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="hmac"]');
+  if (root) {
+    const input = root.querySelector<HTMLTextAreaElement>('#hmac-in');
+    const keyEl = root.querySelector<HTMLInputElement>('[data-hmac-key]');
+    const cells = new Map<string, HTMLElement>();
+    root.querySelectorAll<HTMLElement>('[data-hmac]').forEach((el) => cells.set(el.dataset.hmac ?? '', el));
+
+    const enc = new TextEncoder();
+    const toHex = (buf: ArrayBuffer): string =>
+      Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+
+    /** HMAC-MD5：Web Crypto 不支持 MD5，手写 ipad/opad 组合 */
+    const hmacMd5 = (keyBytes: Uint8Array, msg: Uint8Array): string => {
+      let key = keyBytes;
+      if (key.length > 64) key = new TextEncoder().encode(md5(key));
+      const pad = (fill: number): Uint8Array => {
+        const b = new Uint8Array(64);
+        b.fill(fill);
+        for (let i = 0; i < key.length; i++) b[i] = key[i] ^ fill;
+        return b;
+      };
+      const inner = new Uint8Array(64 + msg.length);
+      inner.set(pad(0x36), 0);
+      inner.set(msg, 64);
+      const innerDigest = md5(inner);
+      const innerBytes = new Uint8Array(innerDigest.match(/.{2}/g)!.map((b) => parseInt(b, 16)));
+      const outer = new Uint8Array(64 + 16);
+      outer.set(pad(0x5c), 0);
+      outer.set(innerBytes, 64);
+      return md5(outer);
+    };
+
+    const compute = async () => {
+      const msg = enc.encode(input?.value ?? '');
+      const key = enc.encode(keyEl?.value ?? '');
+      for (const algo of ['sha-256', 'sha-512', 'sha-1'] as const) {
+        const name = algo.replace('sha-', 'sha');
+        const el = cells.get(name);
+        if (!el) continue;
+        try {
+          const keyObj = await crypto.subtle.importKey('raw', key as unknown as BufferSource, { name: 'HMAC', hash: algo }, false, ['sign']);
+          const sig = await crypto.subtle.sign('HMAC', keyObj, msg as unknown as BufferSource);
+          el.textContent = toHex(sig);
+        } catch {
+          el.textContent = '—';
+        }
+      }
+      const md5El = cells.get('md5');
+      if (md5El) md5El.textContent = hmacMd5(key, msg);
+    };
+
+    let debounce = 0;
+    const schedule = () => {
+      window.clearTimeout(debounce);
+      debounce = window.setTimeout(() => {
+        void compute();
+        trackUse('hmac', 'sign');
+      }, 200);
+    };
+    input?.addEventListener('input', schedule);
+    keyEl?.addEventListener('input', schedule);
+
+    root.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!input || !keyEl) return;
+        if (btn.dataset.action === 'example') {
+          keyEl.value = 'webhook-secret';
+          input.value = '{"event":"push","repo":"ai-nav"}';
+        } else {
+          input.value = '';
+          keyEl.value = '';
+        }
+        window.clearTimeout(debounce);
+        void compute();
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-copy-hmac]').forEach((btn) => {
+      const key = btn.dataset.copyHmac ?? '';
+      bindCopy(btn, () => cells.get(key)?.textContent ?? '');
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
+      bindCopy(btn, () => input?.value ?? '');
+    });
+
+    void compute();
+  }
+</script>

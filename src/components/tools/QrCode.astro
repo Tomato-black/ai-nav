@@ -1,0 +1,190 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  input: t('tool.input', locale),
+  copy: t('tool.copy', locale),
+  copied: t('tool.copied', locale),
+  fail: t('tool.copyFail', locale),
+  clear: t('tool.clear', locale),
+  example: t('tool.example', locale),
+  level: locale === 'zh' ? '容错级别' : 'Error level',
+  size: locale === 'zh' ? '尺寸' : 'Size',
+  download: locale === 'zh' ? '下载 PNG' : 'Download PNG',
+  preview: locale === 'zh' ? '预览' : 'Preview',
+  empty: locale === 'zh' ? '请输入要生成的内容' : 'Enter content to encode',
+  levels: [
+    { id: 'L', label: 'L · 7%' },
+    { id: 'M', label: 'M · 15%' },
+    { id: 'Q', label: 'Q · 25%' },
+    { id: 'H', label: 'H · 30%' },
+  ],
+};
+---
+
+<div class="tool-wrap" data-tool="qr-code" data-t-empty={L.empty} data-locale={locale}>
+  <div class="tool-bar">
+    <span class="field" style="color: var(--text-faint);">{locale === 'zh' ? '输入即生成' : 'Generated as you type'}</span>
+    <span class="spacer"></span>
+    <label class="field">
+      {L.level}
+      <select data-level>
+        {L.levels.map((l, i) => (
+          <option value={l.id} selected={l.id === 'M'}>{l.label}</option>
+        ))}
+      </select>
+    </label>
+    <label class="field">
+      {L.size}
+      <select data-size>
+        <option value="128">128 px</option>
+        <option value="256" selected>256 px</option>
+        <option value="512">512 px</option>
+      </select>
+    </label>
+    <button type="button" class="btn btn-sm" data-action="download">{L.download}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="example">{L.example}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="clear">{L.clear}</button>
+  </div>
+
+  <div class="tool-io">
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="qr-in">{L.input}</label>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy="#qr-in" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="qr-in" class="tool-area" spellcheck="false" placeholder="https://tomato-black.github.io/ai-nav/"></textarea>
+      <p class="tool-status" data-status hidden></p>
+    </div>
+    <div class="tool-pane" style="align-items: center; justify-content: center; min-height: 320px;">
+      <div class="tool-pane-head" style="width: 100%;">
+        <span class="pane-label">{L.preview}</span>
+      </div>
+      <div data-qr-preview style="padding: 20px; display: grid; place-items: center;"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  import qrcodeLib from 'qrcode-generator';
+  import { bindCopy, clearStatus, setStatus, trackUse } from '../../lib/tool-ui';
+
+  const qrcode = (qrcodeLib as unknown as {
+    (typeNumber: number, ec: string): {
+      addData(data: string): void;
+      make(): void;
+      getModuleCount(): number;
+      isDark(row: number, col: number): boolean;
+      createSvgTag(opts: { cellSize: number; margin: number; scalable?: boolean }): string;
+    };
+  });
+
+  const root = document.querySelector<HTMLElement>('[data-tool="qr-code"]');
+  if (root) {
+    const input = root.querySelector<HTMLTextAreaElement>('#qr-in');
+    const preview = root.querySelector<HTMLElement>('[data-qr-preview]');
+    const status = root.querySelector<HTMLElement>('[data-status]');
+    const levelEl = root.querySelector<HTMLSelectElement>('[data-level]');
+    const sizeEl = root.querySelector<HTMLSelectElement>('[data-size]');
+
+    let currentModules = 0;
+    let currentMatrix: boolean[][] = [];
+
+    const render = () => {
+      const text = input?.value ?? '';
+      if (!preview) return;
+      if (!text.trim()) {
+        preview.innerHTML = '';
+        currentMatrix = [];
+        if (status) clearStatus(status);
+        return;
+      }
+      try {
+        const qr = qrcode(0, levelEl?.value ?? 'M');
+        qr.addData(text);
+        qr.make();
+        currentModules = qr.getModuleCount();
+        currentMatrix = [];
+        for (let r = 0; r < currentModules; r++) {
+          const row: boolean[] = [];
+          for (let c = 0; c < currentModules; c++) row.push(qr.isDark(r, c));
+          currentMatrix.push(row);
+        }
+        // SVG 预览（可缩放）
+        preview.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+        const svg = preview.querySelector('svg');
+        if (svg) {
+          svg.style.width = '220px';
+          svg.style.height = '220px';
+        }
+        if (status) clearStatus(status);
+        trackUse('qr-code', 'generate');
+      } catch (err) {
+        preview.innerHTML = '';
+        if (status) setStatus(status, 'error', err instanceof Error ? err.message : String(err));
+      }
+    };
+
+    const download = () => {
+      if (currentMatrix.length === 0) return;
+      const px = Number(sizeEl?.value ?? 256);
+      const margin = 4; // 模块数的 quiet zone
+      const total = currentModules + margin * 2;
+      const scale = px / total;
+      const canvas = document.createElement('canvas');
+      canvas.width = px;
+      canvas.height = px;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, px, px);
+      ctx.fillStyle = '#000000';
+      for (let r = 0; r < currentModules; r++) {
+        for (let c = 0; c < currentModules; c++) {
+          if (currentMatrix[r][c]) {
+            ctx.fillRect((c + margin) * scale, (r + margin) * scale, Math.ceil(scale), Math.ceil(scale));
+          }
+        }
+      }
+      canvas.toBlob((blob) => {
+        if (!blob) return;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'qrcode.png';
+        a.click();
+        window.setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+      }, 'image/png');
+    };
+
+    let debounce = 0;
+    input?.addEventListener('input', () => {
+      window.clearTimeout(debounce);
+      debounce = window.setTimeout(render, 180);
+    });
+    levelEl?.addEventListener('change', render);
+
+    root.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.action;
+        if (mode === 'download') download();
+        else if (mode === 'clear') {
+          if (input) input.value = '';
+          render();
+        } else if (mode === 'example' && input) {
+          input.value = 'https://tomato-black.github.io/ai-nav/ — AI 工具导航';
+          render();
+        }
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
+      bindCopy(btn, () => input?.value ?? '');
+    });
+  }
+</script>

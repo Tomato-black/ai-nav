@@ -1,0 +1,166 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  input: t('tool.input', locale),
+  clear: t('tool.clear', locale),
+  example: t('tool.example', locale),
+  format: locale === 'zh' ? '码制' : 'Symbology',
+  width: locale === 'zh' ? '条宽' : 'Bar width',
+  height: locale === 'zh' ? '高度' : 'Height',
+  downloadPng: locale === 'zh' ? '下载 PNG' : 'Download PNG',
+  downloadSvg: locale === 'zh' ? '下载 SVG' : 'Download SVG',
+  preview: locale === 'zh' ? '预览' : 'Preview',
+  bad: locale === 'zh' ? '生成失败：请检查内容是否符合所选码制' : 'Failed: check the content matches the symbology',
+  formats: [
+    { id: 'CODE128', label: 'Code128' },
+    { id: 'EAN13', label: 'EAN-13' },
+    { id: 'UPC', label: 'UPC-A' },
+    { id: 'CODE39', label: 'Code 39' },
+    { id: 'ITF14', label: 'ITF-14' },
+    { id: 'MSI', label: 'MSI' },
+    { id: 'pharmacode', label: 'Pharmacode' },
+  ],
+};
+---
+
+<div class="tool-wrap" data-tool="barcode" data-t-bad={L.bad} data-locale={locale}>
+  <div class="tool-bar">
+    <label class="field">
+      {L.input}
+      <input type="text" data-bc-input value="123456789012" spellcheck="false" style="width: 220px; font-family: var(--font-mono);" />
+    </label>
+    <label class="field">
+      {L.format}
+      <select data-bc-format>
+        {L.formats.map((f) => (
+          <option value={f.id}>{f.label}</option>
+        ))}
+      </select>
+    </label>
+    <label class="field">
+      {L.width}
+      <input type="number" data-bc-width value="2" min="1" max="6" style="width: 64px;" />
+    </label>
+    <label class="field">
+      {L.height}
+      <input type="number" data-bc-height value="80" min="20" max="300" style="width: 72px;" />
+    </label>
+    <button type="button" class="btn btn-sm" data-action="png">{L.downloadPng}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="svg">{L.downloadSvg}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="example">{L.example}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="clear">{L.clear}</button>
+  </div>
+
+  <div class="tool-pane" style="max-width: 920px; min-height: 200px;">
+    <div class="tool-pane-head">
+      <span class="pane-label">{L.preview}</span>
+    </div>
+    <div style="padding: 20px; display: grid; place-items: center; overflow: auto;" data-bc-wrap>
+      <svg data-bc-svg></svg>
+    </div>
+    <p class="tool-status" data-status hidden></p>
+  </div>
+</div>
+
+<script>
+  import JsBarcode from 'jsbarcode';
+  import { clearStatus, setStatus, trackUse } from '../../lib/tool-ui';
+  import { downloadText } from '../../lib/dom';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="barcode"]');
+  if (root) {
+    const input = root.querySelector<HTMLInputElement>('[data-bc-input]');
+    const formatEl = root.querySelector<HTMLSelectElement>('[data-bc-format]');
+    const widthEl = root.querySelector<HTMLInputElement>('[data-bc-width]');
+    const heightEl = root.querySelector<HTMLInputElement>('[data-bc-height]');
+    const svg = root.querySelector<SVGSVGElement>('[data-bc-svg]');
+    const status = root.querySelector<HTMLElement>('[data-status]');
+
+    const render = () => {
+      if (!svg || !input) return;
+      const value = input.value.trim();
+      if (!value) {
+        svg.innerHTML = '';
+        if (status) clearStatus(status);
+        return;
+      }
+      try {
+        JsBarcode(svg, value, {
+          format: formatEl?.value ?? 'CODE128',
+          width: Number(widthEl?.value ?? 2),
+          height: Number(heightEl?.value ?? 80),
+          margin: 10,
+          displayValue: true,
+          fontSize: 14,
+          lineColor: document.documentElement.dataset.theme === 'dark' ? '#e3ebec' : '#1b282b',
+          background: 'transparent',
+        });
+        if (status) clearStatus(status);
+        trackUse('barcode', formatEl?.value ?? 'CODE128');
+      } catch {
+        svg.innerHTML = '';
+        if (status) setStatus(status, 'error', root.dataset.tBad ?? '');
+      }
+    };
+
+    let debounce = 0;
+    const schedule = () => {
+      window.clearTimeout(debounce);
+      debounce = window.setTimeout(render, 180);
+    };
+    input?.addEventListener('input', schedule);
+    formatEl?.addEventListener('change', render);
+    widthEl?.addEventListener('input', schedule);
+    heightEl?.addEventListener('input', schedule);
+
+    const svgString = (): string =>
+      new XMLSerializer().serializeToString(svg as unknown as Node);
+
+    root.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.action;
+        if (mode === 'png' && svg) {
+          const s = svgString();
+          const img = new Image();
+          const url = URL.createObjectURL(new Blob([s], { type: 'image/svg+xml' }));
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            canvas.width = (svg.clientWidth || 300) * 2;
+            canvas.height = (svg.clientHeight || 120) * 2;
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+              ctx.scale(2, 2);
+              ctx.drawImage(img, 0, 0);
+              canvas.toBlob((blob) => {
+                if (!blob) return;
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = 'barcode.png';
+                a.click();
+                window.setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+              }, 'image/png');
+            }
+            URL.revokeObjectURL(url);
+          };
+          img.src = url;
+        } else if (mode === 'svg' && svg) {
+          downloadText('barcode.svg', svgString(), 'image/svg+xml');
+        } else if (mode === 'example' && input) {
+          input.value = '6901234567892';
+          formatEl!.value = 'EAN13';
+          render();
+        } else if (mode === 'clear' && input) {
+          input.value = '';
+          render();
+        }
+      });
+    });
+
+    render();
+  }
+</script>

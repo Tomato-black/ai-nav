@@ -1,0 +1,118 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  input: t('tool.input', locale),
+  output: t('tool.output', locale),
+  copy: t('tool.copy', locale),
+  copied: t('tool.copied', locale),
+  fail: t('tool.copyFail', locale),
+  clear: t('tool.clear', locale),
+  example: t('tool.example', locale),
+  escape: locale === 'zh' ? 'Escape →' : 'Escape →',
+  unescape: locale === 'zh' ? '← Unescape' : '← Unescape',
+  bad: locale === 'zh' ? '存在无法解析的转义序列' : 'Contains unresolvable escape sequences',
+};
+---
+
+<div class="tool-wrap" data-tool="js-escape" data-t-bad={L.bad}>
+  <div class="tool-bar">
+    <button type="button" class="btn btn-sm" data-action="escape">{L.escape}</button>
+    <button type="button" class="btn btn-sm" data-action="unescape">{L.unescape}</button>
+    <span class="spacer"></span>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="example">{L.example}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="clear">{L.clear}</button>
+  </div>
+
+  <div class="tool-io">
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="je-in">{L.input}</label>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy="#je-in" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="je-in" class="tool-area" spellcheck="false" placeholder={'\\u4e2d\\u6587 or %E4%B8%AD%E6%96%87'}></textarea>
+      <p class="tool-status" data-status hidden></p>
+    </div>
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="je-out">{L.output}</label>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy="#je-out" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="je-out" class="tool-area" spellcheck="false" readonly></textarea>
+    </div>
+  </div>
+</div>
+
+<script>
+  import { bindCopy, clearStatus, setStatus, trackUse } from '../../lib/tool-ui';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="js-escape"]');
+  if (root) {
+    const input = root.querySelector<HTMLTextAreaElement>('#je-in');
+    const output = root.querySelector<HTMLTextAreaElement>('#je-out');
+    const status = root.querySelector<HTMLElement>('[data-status]');
+
+    /** JS 风格 escape：%xx 保留 A-Za-z0-9@*_+-./，其余转 %XX / \\uXXXX */
+    const jsEscape = (s: string): string =>
+      s
+        .split('')
+        .map((ch) => {
+          if (/[A-Za-z0-9@*_+\-./]/.test(ch)) return ch;
+          const code = ch.charCodeAt(0);
+          if (code < 256) return '%' + code.toString(16).toUpperCase().padStart(2, '0');
+          return '\\u' + code.toString(16).padStart(4, '0');
+        })
+        .join('');
+
+    /** unescape：兼容 %XX 与 \\uXXXX 两种残留 */
+    const jsUnescape = (s: string): string => {
+      // 先处理 \uXXXX
+      let out = s.replace(/\\u([0-9a-fA-F]{4})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
+      // 再处理 %XX（UTF-8 多字节需整段解码）
+      out = out.replace(/((?:%[0-9a-fA-F]{2})+)/g, (seq: string) => {
+        try {
+          const bytes = new Uint8Array(seq.split('%').slice(1).map((b) => parseInt(b, 16)));
+          return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+        } catch {
+          return seq;
+        }
+      });
+      return out;
+    };
+
+    root.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.action;
+        if (mode === 'escape' && input && output) {
+          output.value = jsEscape(input.value);
+          clearStatus(status);
+          trackUse('js-escape', 'escape');
+        } else if (mode === 'unescape' && input && output) {
+          output.value = jsUnescape(input.value);
+          clearStatus(status);
+          trackUse('js-escape', 'unescape');
+        } else if (mode === 'clear') {
+          if (input) input.value = '';
+          if (output) output.value = '';
+          clearStatus(status);
+        } else if (mode === 'example' && input && output) {
+          input.value = '\\u4e2d\\u6587 AI \\u5de5\\u5177 %E6%B5%8B%E8%AF%95';
+          output.value = jsUnescape(input.value);
+        }
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
+      const sel = btn.dataset.copy ?? '';
+      bindCopy(btn, () => root.querySelector<HTMLTextAreaElement>(sel)?.value ?? '');
+    });
+  }
+</script>

@@ -1,0 +1,154 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  choose: locale === 'zh' ? '选择图片' : 'Choose image',
+  text: locale === 'zh' ? '水印文字' : 'Watermark text',
+  fontSize: locale === 'zh' ? '字号' : 'Size',
+  color: locale === 'zh' ? '颜色' : 'Color',
+  opacity: locale === 'zh' ? '透明度' : 'Opacity',
+  angle: locale === 'zh' ? '角度' : 'Angle',
+  step: locale === 'zh' ? '间距' : 'Spacing',
+  download: locale === 'zh' ? '下载成品' : 'Download',
+  note: locale === 'zh' ? '水印在浏览器本地渲染，原图不上传' : 'Rendered locally — your original never uploads',
+  none: locale === 'zh' ? '还没有选择图片' : 'No image selected yet',
+};
+---
+
+<div class="tool-wrap" data-tool="image-watermark" data-locale={locale}>
+  <div class="tool-bar">
+    <label class="btn btn-sm" style="cursor: pointer;">
+      {L.choose}
+      <input type="file" data-file accept="image/*" style="display: none;" />
+    </label>
+    <label class="field">
+      {L.text}
+      <input type="text" data-wm-text value="AI Toolbox © 2026" style="width: 200px;" />
+    </label>
+    <span class="spacer"></span>
+    <label class="field">
+      {L.fontSize}
+      <input type="number" data-wm-size value="28" min="10" max="120" style="width: 72px;" />
+    </label>
+    <label class="field">
+      {L.opacity}
+      <input type="range" data-wm-opacity min="0.05" max="1" step="0.05" value="0.35" style="width: 90px;" />
+    </label>
+    <label class="field">
+      {L.angle}
+      <input type="number" data-wm-angle value="-25" min="-90" max="90" style="width: 72px;" />
+    </label>
+    <label class="field">
+      {L.step}
+      <input type="number" data-wm-step value="220" min="80" max="600" step="20" style="width: 80px;" />
+    </label>
+    <label class="field">
+      {L.color}
+      <input type="color" data-wm-color value="#ffffff" style="width: 42px; height: 34px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--bg-card);" />
+    </label>
+    <button type="button" class="btn btn-sm" data-action="download">{L.download}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="clear">{t('tool.clear', locale)}</button>
+  </div>
+
+  <div class="tool-pane" style="max-width: 920px; min-height: 220px;">
+    <div data-wm-wrap style="padding: 16px; display: grid; place-items: center; color: var(--text-faint); font-size: 0.8125rem;">{L.none}</div>
+  </div>
+  <p class="search-hint" style="text-align: left; margin-top: 10px;">🖼 {L.note}</p>
+</div>
+
+<script>
+  import { trackUse } from '../../lib/tool-ui';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="image-watermark"]');
+  if (root) {
+    const locale = root.dataset.locale === 'en' ? 'en' : 'zh';
+    const fileInput = root.querySelector<HTMLInputElement>('[data-file]');
+    const wrap = root.querySelector<HTMLElement>('[data-wm-wrap]');
+    const textEl = root.querySelector<HTMLInputElement>('[data-wm-text]');
+    const sizeEl = root.querySelector<HTMLInputElement>('[data-wm-size]');
+    const opacityEl = root.querySelector<HTMLInputElement>('[data-wm-opacity]');
+    const angleEl = root.querySelector<HTMLInputElement>('[data-wm-angle]');
+    const stepEl = root.querySelector<HTMLInputElement>('[data-wm-step]');
+    const colorEl = root.querySelector<HTMLInputElement>('[data-wm-color]');
+
+    let source: HTMLImageElement | null = null;
+    let canvas: HTMLCanvasElement | null = null;
+
+    const render = () => {
+      if (!source || !wrap) return;
+      if (!canvas) {
+        canvas = document.createElement('canvas');
+        canvas.style.maxWidth = '100%';
+        canvas.style.borderRadius = '8px';
+      }
+      canvas.width = source.naturalWidth;
+      canvas.height = source.naturalHeight;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.drawImage(source, 0, 0);
+      const text = textEl?.value ?? 'watermark';
+      const fontSize = Number(sizeEl?.value ?? 28);
+      const step = Number(stepEl?.value ?? 220);
+      ctx.save();
+      ctx.globalAlpha = Number(opacityEl?.value ?? 0.35);
+      ctx.fillStyle = colorEl?.value ?? '#ffffff';
+      ctx.font = `600 ${fontSize}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const angle = (Number(angleEl?.value ?? -25) * Math.PI) / 180;
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.rotate(angle);
+      const diag = Math.hypot(canvas.width, canvas.height);
+      for (let y = -diag / 2; y <= diag / 2; y += step) {
+        for (let x = -diag / 2; x <= diag / 2; x += step) {
+          ctx.fillText(text, x, y);
+        }
+      }
+      ctx.restore();
+      wrap.innerHTML = '';
+      wrap.append(canvas);
+    };
+
+    fileInput?.addEventListener('change', () => {
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        source = img;
+        canvas = null;
+        render();
+        trackUse('image-watermark', 'load');
+      };
+      img.src = url;
+    });
+
+    [textEl, sizeEl, opacityEl, angleEl, stepEl, colorEl].forEach((el) => {
+      el?.addEventListener('input', render);
+    });
+
+    root.querySelector<HTMLButtonElement>('[data-action="download"]')?.addEventListener('click', () => {
+      if (!canvas) return;
+      canvas.toBlob((blob) => {
+        if (!blob) return;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'watermarked.png';
+        a.click();
+        window.setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+        trackUse('image-watermark', 'download');
+      }, 'image/png');
+    });
+
+    root.querySelector<HTMLButtonElement>('[data-action="clear"]')?.addEventListener('click', () => {
+      source = null;
+      canvas = null;
+      if (wrap) wrap.innerHTML = locale === 'en' ? 'No image selected yet' : '还没有选择图片';
+      if (fileInput) fileInput.value = '';
+    });
+  }
+</script>

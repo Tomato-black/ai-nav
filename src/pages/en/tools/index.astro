@@ -6,9 +6,12 @@ import { TOOLS, TOOL_COUNT, type ToolCategory } from '../../../data/tools';
 import { t } from '../../../i18n/ui';
 
 const locale = 'en' as const;
-const groups: { id: ToolCategory; key: 'tools.cat.json' | 'tools.cat.dev' | 'tools.cat.ai' }[] = [
+const groups: { id: ToolCategory; key: Parameters<typeof t>[0] }[] = [
   { id: 'json', key: 'tools.cat.json' },
   { id: 'dev', key: 'tools.cat.dev' },
+  { id: 'text', key: 'tools.cat.text' },
+  { id: 'gen', key: 'tools.cat.gen' },
+  { id: 'image', key: 'tools.cat.image' },
   { id: 'ai', key: 'tools.cat.ai' },
 ];
 

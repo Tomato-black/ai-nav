@@ -1,0 +1,192 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  output: t('tool.output', locale),
+  copy: t('tool.copy', locale),
+  copied: t('tool.copied', locale),
+  fail: t('tool.copyFail', locale),
+  clear: t('tool.clear', locale),
+  generate: locale === 'zh' ? '生成' : 'Generate',
+  mode: locale === 'zh' ? '类型' : 'Type',
+  modeInt: locale === 'zh' ? '随机整数' : 'Random integer',
+  modeStr: locale === 'zh' ? '随机字符串' : 'Random string',
+  modePwd: locale === 'zh' ? '安全密码' : 'Secure password',
+  min: locale === 'zh' ? '最小' : 'Min',
+  max: locale === 'zh' ? '最大' : 'Max',
+  length: locale === 'zh' ? '长度' : 'Length',
+  count: locale === 'zh' ? '条数' : 'Count',
+  charset: locale === 'zh' ? '字符集' : 'Charset',
+  strength: locale === 'zh' ? '强度' : 'Strength',
+  weak: locale === 'zh' ? '弱' : 'Weak',
+  fair: locale === 'zh' ? '中' : 'Fair',
+  strong: locale === 'zh' ? '强' : 'Strong',
+  note: locale === 'zh' ? '密码使用系统级安全随机源（crypto.getRandomValues）' : 'Passwords use the OS-level secure RNG (crypto.getRandomValues)',
+};
+
+const CHARSETS = [
+  { id: 'lower', label: 'a-z' },
+  { id: 'upper', label: 'A-Z' },
+  { id: 'digit', label: '0-9' },
+  { id: 'symbol', label: '!@#$' },
+];
+---
+
+<div class="tool-wrap" data-tool="random-gen" data-locale={locale}>
+  <div class="tool-bar">
+    <button type="button" class="btn btn-sm" data-action="generate">{L.generate}</button>
+    <span class="spacer"></span>
+    <label class="field">
+      {L.mode}
+      <select data-mode>
+        <option value="int">{L.modeInt}</option>
+        <option value="str">{L.modeStr}</option>
+        <option value="pwd" selected>{L.modePwd}</option>
+      </select>
+    </label>
+    <label class="field" data-f-int hidden>
+      {L.min}
+      <input type="number" data-min value="1" style="width: 84px;" />
+      {L.max}
+      <input type="number" data-max value="100" style="width: 84px;" />
+    </label>
+    <label class="field" data-f-len hidden>
+      {L.length}
+      <input type="number" data-length value="16" min="4" max="256" style="width: 84px;" />
+    </label>
+    <label class="field">
+      {L.count}
+      <input type="number" data-count value="5" min="1" max="100" style="width: 72px;" />
+    </label>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="clear">{L.clear}</button>
+  </div>
+
+  <div class="filter-bar" data-f-charset hidden>
+    <span class="field">{L.charset}</span>
+    {CHARSETS.map((c) => (
+      <label class="field"><input type="checkbox" data-charset={c.id} checked={c.id !== 'symbol'} /> {c.label}</label>
+    ))}
+    <span class="result-count" data-strength></span>
+  </div>
+
+  <div class="tool-io single">
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <span class="pane-label">{L.output}</span>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy="#rg-out" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="rg-out" class="tool-area" spellcheck="false" readonly></textarea>
+    </div>
+  </div>
+  <p class="search-hint" style="text-align: left; margin-top: 10px;">🔐 {L.note}</p>
+</div>
+
+<script>
+  import { bindCopy, trackUse } from '../../lib/tool-ui';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="random-gen"]');
+  if (root) {
+    const locale = root.dataset.locale === 'en' ? 'en' : 'zh';
+    const W = {
+      weak: locale === 'en' ? 'Weak' : '弱',
+      fair: locale === 'en' ? 'Fair' : '中',
+      strong: locale === 'en' ? 'Strong' : '强',
+    };
+    const out = root.querySelector<HTMLTextAreaElement>('#rg-out');
+    const modeSel = root.querySelector<HTMLSelectElement>('[data-mode]');
+    const minEl = root.querySelector<HTMLInputElement>('[data-min]');
+    const maxEl = root.querySelector<HTMLInputElement>('[data-max]');
+    const lenEl = root.querySelector<HTMLInputElement>('[data-length]');
+    const countEl = root.querySelector<HTMLInputElement>('[data-count]');
+    const strengthEl = root.querySelector<HTMLElement>('[data-strength]');
+    const fInt = root.querySelector<HTMLElement>('[data-f-int]');
+    const fLen = root.querySelector<HTMLElement>('[data-f-len]');
+    const fCharset = root.querySelector<HTMLElement>('[data-f-charset]');
+
+    const syncFields = () => {
+      const mode = modeSel?.value ?? 'pwd';
+      if (fInt) fInt.hidden = mode !== 'int';
+      if (fLen) fLen.hidden = mode === 'int';
+      if (fCharset) fCharset.hidden = mode !== 'str' && mode !== 'pwd';
+    };
+    modeSel?.addEventListener('change', syncFields);
+    syncFields();
+
+    /** 0..max-1 的均匀随机（rejection sampling 防模偏差） */
+    const randInt = (max: number): number => {
+      if (max <= 0) return 0;
+      const limit = Math.floor(0x100000000 / max) * max;
+      const buf = new Uint32Array(1);
+      let v = 0;
+      do {
+        crypto.getRandomValues(buf);
+        v = buf[0];
+      } while (v >= limit);
+      return v % max;
+    };
+
+    const generate = () => {
+      const mode = modeSel?.value ?? 'pwd';
+      const count = Math.min(Math.max(Number(countEl?.value ?? 5) || 1, 1), 100);
+      const lines: string[] = [];
+      if (mode === 'int') {
+        const min = Math.min(Number(minEl?.value ?? 1), Number(maxEl?.value ?? 100));
+        const max = Math.max(Number(minEl?.value ?? 1), Number(maxEl?.value ?? 100));
+        for (let i = 0; i < count; i++) lines.push(String(min + randInt(max - min + 1)));
+      } else {
+        const length = Math.min(Math.max(Number(lenEl?.value ?? 16) || 16, 4), 256);
+        const pools: Record<string, string> = {
+          lower: 'abcdefghijkmnopqrstuvwxyz',
+          upper: 'ABCDEFGHJKLMNPQRSTUVWXYZ',
+          digit: '23456789',
+          symbol: '!@#$%^&*()-_=+[]{}',
+        };
+        const fullPools: Record<string, string> = {
+          ...pools,
+          lower: 'abcdefghijklmnopqrstuvwxyz',
+          upper: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
+          digit: '0123456789',
+        };
+        const charsetSrc = mode === 'pwd' ? pools : fullPools;
+        let selected = Array.from(root.querySelectorAll<HTMLInputElement>('[data-charset]:checked'))
+          .map((el) => charsetSrc[el.dataset.charset ?? ''] ?? '')
+          .join('');
+        if (mode === 'pwd') selected = selected || 'abcdefghijkmnopqrstuvwxyz23456789';
+        else selected = selected || 'abcdefghijklmnopqrstuvwxyz0123456789';
+        for (let i = 0; i < count; i++) {
+          let s = '';
+          for (let k = 0; k < length; k++) s += selected[randInt(selected.length)];
+          lines.push(s);
+        }
+        if (strengthEl && mode === 'pwd') {
+          const bits = Math.log2(selected.length) * (Number(lenEl?.value ?? 16) || 16);
+          strengthEl.textContent = bits > 100 ? W.strong : bits > 60 ? W.fair : W.weak;
+        }
+      }
+      if (out) out.value = lines.join('\n');
+      trackUse('random-gen', mode);
+    };
+
+    root.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (btn.dataset.action === 'generate') generate();
+        else if (out) out.value = '';
+      });
+    });
+    root.querySelectorAll<HTMLInputElement>('[data-charset]').forEach((el) => {
+      el.addEventListener('change', generate);
+    });
+
+    generate();
+
+    root.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
+      bindCopy(btn, () => out?.value ?? '');
+    });
+  }
+</script>

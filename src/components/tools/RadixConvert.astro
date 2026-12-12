@@ -1,0 +1,100 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  copy: t('tool.copy', locale),
+  copied: t('tool.copied', locale),
+  fail: t('tool.copyFail', locale),
+  clear: t('tool.clear', locale),
+  bad: locale === 'zh' ? '非法数值（超出 64 位整数范围或含非法字符）' : 'Invalid value (bad digits or outside 64-bit range)',
+  fields: [
+    { key: 'bin', label: 'BIN (2)', placeholder: locale === 'zh' ? '二进制，如 1010' : 'binary, e.g. 1010' },
+    { key: 'oct', label: 'OCT (8)', placeholder: locale === 'zh' ? '八进制，如 12' : 'octal, e.g. 12' },
+    { key: 'dec', label: 'DEC (10)', placeholder: locale === 'zh' ? '十进制，如 -255' : 'decimal, e.g. -255' },
+    { key: 'hex', label: 'HEX (16)', placeholder: locale === 'zh' ? '十六进制，如 0xFF' : 'hex, e.g. 0xFF' },
+  ],
+};
+---
+
+<div class="tool-wrap" data-tool="radix-convert" data-t-bad={L.bad}>
+  <div class="tool-bar">
+    <span class="field" style="color: var(--text-faint);">{locale === 'zh' ? '输入任意一侧，其余同步' : 'Type in any field — the rest update'}</span>
+    <span class="spacer"></span>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="clear">{L.clear}</button>
+  </div>
+
+  <div class="form-grid" style="max-width: 920px;">
+    {L.fields.map((f) => (
+      <div class="form-card">
+        <h3>{f.label}</h3>
+        <div class="form-row">
+          <input type="text" data-radix={f.key} placeholder={f.placeholder} spellcheck="false" style="width: 100%; font-family: var(--font-mono);" />
+        </div>
+      </div>
+    ))}
+  </div>
+  <p class="tool-status" data-status hidden style="margin-top: 12px; border: 1px solid var(--line); border-radius: var(--r-card);"></p>
+</div>
+
+<script>
+  import { clearStatus, setStatus, trackUse } from '../../lib/tool-ui';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="radix-convert"]');
+  if (root) {
+    const status = root.querySelector<HTMLElement>('[data-status]');
+    const inputs = new Map<string, HTMLInputElement>();
+    root.querySelectorAll<HTMLInputElement>('[data-radix]').forEach((el) => inputs.set(el.dataset.radix ?? '', el));
+
+    const render = (from: string, raw: string) => {
+      if (!status) return;
+      const text = raw.trim();
+      if (!text) {
+        for (const [k, el] of inputs) if (k !== from) el.value = '';
+        clearStatus(status);
+        return;
+      }
+      let value: bigint;
+      try {
+        if (from === 'dec') {
+          if (!/^[+-]?\d+$/.test(text)) throw new Error('bad');
+          value = BigInt(text);
+        } else if (from === 'hex') {
+          if (!/^[+-]?[0-9a-fA-F]+$/.test(text.replace(/^0[xX]/, ''))) throw new Error('bad');
+          value = BigInt(text.startsWith('-') ? '-' + '0x' + text.replace(/^-?0[xX]/, '') : '0x' + text.replace(/^0[xX]/, ''));
+        } else if (from === 'bin') {
+          if (!/^[+-]?[01]+$/.test(text)) throw new Error('bad');
+          value = BigInt(text.startsWith('-') ? '-0b' + text.slice(1) : '0b' + text);
+        } else {
+          if (!/^[+-]?[0-7]+$/.test(text)) throw new Error('bad');
+          value = BigInt(text.startsWith('-') ? '-0o' + text.slice(1) : '0o' + text);
+        }
+        // 64 位范围检查
+        if (value > 2n ** 63n - 1n || value < -(2n ** 63n)) throw new Error('range');
+        // 各进制带符号显示（负数 = 负号 + 绝对值），保证原样回读
+        const sign = value < 0n ? '-' : '';
+        const abs = value < 0n ? -value : value;
+        if (inputs.get('bin') && from !== 'bin') inputs.get('bin')!.value = sign + abs.toString(2);
+        if (inputs.get('oct') && from !== 'oct') inputs.get('oct')!.value = sign + abs.toString(8);
+        if (inputs.get('dec') && from !== 'dec') inputs.get('dec')!.value = value.toString(10);
+        if (inputs.get('hex') && from !== 'hex') inputs.get('hex')!.value = sign + '0x' + abs.toString(16).toUpperCase();
+        clearStatus(status);
+        trackUse('radix-convert', from);
+      } catch {
+        setStatus(status, 'error', root.dataset.tBad ?? '');
+      }
+    };
+
+    for (const [key, el] of inputs) {
+      el.addEventListener('input', () => render(key, el.value));
+    }
+
+    root.querySelector<HTMLButtonElement>('[data-action="clear"]')?.addEventListener('click', () => {
+      for (const el of inputs.values()) el.value = '';
+      clearStatus(status);
+    });
+  }
+</script>

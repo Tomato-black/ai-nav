@@ -1,0 +1,177 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  choose: locale === 'zh' ? '选择图片' : 'Choose image',
+  downloadIco: locale === 'zh' ? '下载 .ico' : 'Download .ico',
+  copyHtml: locale === 'zh' ? '复制 HTML 代码' : 'Copy HTML snippet',
+  copied: t('tool.copied', locale),
+  fail: t('tool.copyFail', locale),
+  preview: locale === 'zh' ? '生成预览' : 'Generated sizes',
+  snippet: '<head> 引用代码',
+  note: locale === 'zh' ? '全部尺寸在浏览器本地生成' : 'All sizes generated locally in your browser',
+  none: locale === 'zh' ? '还没有选择图片' : 'No image selected yet',
+};
+---
+
+<div class="tool-wrap" data-tool="image-favicon" data-locale={locale}>
+  <div class="tool-bar">
+    <label class="btn btn-sm" style="cursor: pointer;">
+      {L.choose}
+      <input type="file" data-file accept="image/*" style="display: none;" />
+    </label>
+    <span class="spacer"></span>
+    <button type="button" class="btn btn-sm" data-action="ico">{L.downloadIco}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="copy-html" data-copied={L.copied} data-fail={L.fail}>{L.copyHtml}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="clear">{t('tool.clear', locale)}</button>
+  </div>
+
+  <div class="tool-pane" style="max-width: 920px;">
+    <div class="tool-pane-head">
+      <span class="pane-label">{L.preview}</span>
+    </div>
+    <div data-sizes style="padding: 18px; display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-end; color: var(--text-faint); font-size: 0.8125rem;">{L.none}</div>
+  </div>
+
+  <div class="tool-pane" style="max-width: 920px; margin-top: 14px;">
+    <div class="tool-pane-head">
+      <span class="pane-label">{L.snippet}</span>
+    </div>
+    <pre class="tool-out" data-snippet style="min-height: 0; max-height: none;"></pre>
+  </div>
+  <p class="search-hint" style="text-align: left; margin-top: 10px;">🖼 {L.note}</p>
+</div>
+
+<script>
+  import { trackUse } from '../../lib/tool-ui';
+  import { copyText } from '../../lib/dom';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="image-favicon"]');
+  if (root) {
+    const locale = root.dataset.locale === 'en' ? 'en' : 'zh';
+    const fileInput = root.querySelector<HTMLInputElement>('[data-file]');
+    const sizesEl = root.querySelector<HTMLElement>('[data-sizes]');
+    const snippetEl = root.querySelector<HTMLElement>('[data-snippet]');
+    const SIZES = [16, 32, 48, 64, 128, 256];
+
+    let source: HTMLImageElement | null = null;
+    let pngs = new Map<number, Uint8Array>();
+
+    const render = () => {
+      if (!source || !sizesEl || !snippetEl) return;
+      sizesEl.innerHTML = '';
+      pngs = new Map();
+      for (const size of SIZES) {
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) continue;
+        ctx.drawImage(source, 0, 0, size, size);
+        // 收集 PNG 字节供 ICO 打包
+        const wrap = document.createElement('div');
+        wrap.style.textAlign = 'center';
+        wrap.style.display = 'grid';
+        wrap.style.gap = '6px';
+        wrap.style.justifyItems = 'center';
+        const img = document.createElement('img');
+        img.src = canvas.toDataURL('image/png');
+        img.width = size;
+        img.height = size;
+        img.style.borderRadius = size > 40 ? '10px' : '4px';
+        img.style.border = '1px solid var(--line)';
+        const label = document.createElement('div');
+        label.style.fontFamily = 'var(--font-mono)';
+        label.style.fontSize = '0.75rem';
+        label.textContent = `${size}×${size}`;
+        wrap.append(img, label);
+        sizesEl.append(wrap);
+
+        // dataURL → bytes
+        const b64 = img.src.split(',')[1];
+        const bin = atob(b64);
+        pngs.set(size, Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+      }
+      snippetEl.textContent = [
+        '<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">',
+        '<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">',
+        '<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">',
+        '<link rel="shortcut icon" href="/favicon.ico">',
+      ].join('\n');
+      trackUse('image-favicon', 'generate');
+    };
+
+    fileInput?.addEventListener('change', () => {
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        source = img;
+        render();
+      };
+      img.src = url;
+    });
+
+    /** 打包 PNG-in-ICO：header + N 个 16 字节目录项 + PNG 数据流 */
+    const buildIco = (): Uint8Array | null => {
+      const entries = [...pngs.entries()];
+      if (entries.length === 0) return null;
+      const headerSize = 6 + 16 * entries.length;
+      const total = entries.reduce((n, [, bytes]) => n + bytes.length, 0) + headerSize;
+      const out = new Uint8Array(total);
+      const dv = new DataView(out.buffer);
+      dv.setUint16(0, 0, true);       // reserved
+      dv.setUint16(2, 1, true);       // type: icon
+      dv.setUint16(4, entries.length, true);
+      let offset = headerSize;
+      entries.forEach(([size, bytes], i) => {
+        const base = 6 + 16 * i;
+        dv.setUint8(base, size >= 256 ? 0 : size);
+        dv.setUint8(base + 1, size >= 256 ? 0 : size);
+        dv.setUint8(base + 2, 0);     // colors
+        dv.setUint8(base + 3, 0);     // reserved
+        dv.setUint16(base + 4, 1, true);  // planes
+        dv.setUint16(base + 6, 32, true); // bitcount
+        dv.setUint32(base + 8, bytes.length, true);
+        dv.setUint32(base + 12, offset, true);
+        out.set(bytes, offset);
+        offset += bytes.length;
+      });
+      return out;
+    };
+
+    root.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.action;
+        if (mode === 'ico') {
+          const ico = buildIco();
+          if (!ico) return;
+          const blob = new Blob([ico as unknown as BlobPart], { type: 'image/x-icon' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = 'favicon.ico';
+          a.click();
+          window.setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+          trackUse('image-favicon', 'ico');
+        } else if (mode === 'copy-html') {
+          const original = btn.textContent ?? '';
+          void copyText(snippetEl?.textContent ?? '').then((ok) => {
+            btn.textContent = ok ? (btn.dataset.copied ?? '✓') : (btn.dataset.fail ?? '✗');
+            window.setTimeout(() => (btn.textContent = original), 1600);
+          });
+        } else if (mode === 'clear') {
+          source = null;
+          pngs = new Map();
+          if (fileInput) fileInput.value = '';
+          if (sizesEl) sizesEl.innerHTML = locale === 'en' ? 'No image selected yet' : '还没有选择图片';
+          if (snippetEl) snippetEl.textContent = '';
+        }
+      });
+    });
+  }
+</script>

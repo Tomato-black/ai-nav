@@ -55,7 +55,10 @@ const UI = {
     en: 'Fully client-side — no sign-up, nothing leaves your browser',
   },
   'tools.cat.json': { zh: 'JSON 工具', en: 'JSON tools' },
-  'tools.cat.dev': { zh: '开发者工具', en: 'Developer tools' },
+  'tools.cat.dev': { zh: '编码与加密', en: 'Encoding & crypto' },
+  'tools.cat.text': { zh: '文本工具', en: 'Text tools' },
+  'tools.cat.gen': { zh: '生成器', en: 'Generators' },
+  'tools.cat.image': { zh: '图片工具', en: 'Image tools' },
   'tools.cat.ai': { zh: 'AI 工具', en: 'AI tools' },
 
   /* 工具页通用 */

@@ -1,0 +1,98 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  copy: t('tool.copy', locale),
+  copied: t('tool.copied', locale),
+  fail: t('tool.copyFail', locale),
+  search: locale === 'zh' ? '搜索字符或码值…' : 'Search by character or code…',
+  dec: 'DEC',
+  hex: 'HEX',
+  char: locale === 'zh' ? '字符' : 'Char',
+  desc: locale === 'zh' ? '说明' : 'Description',
+};
+
+// 控制字符说明（服务端生成全表，客户端仅过滤）
+const CTRL: Record<number, string> = {
+  0: 'NUL', 1: 'SOH', 2: 'STX', 3: 'ETX', 4: 'EOT', 5: 'ENQ', 6: 'ACK', 7: 'BEL', 8: 'BS', 9: 'TAB',
+  10: 'LF', 11: 'VT', 12: 'FF', 13: 'CR', 14: 'SO', 15: 'SI', 16: 'DLE', 17: 'DC1', 18: 'DC2', 19: 'DC3',
+  20: 'DC4', 21: 'NAK', 22: 'SYN', 23: 'ETB', 24: 'CAN', 25: 'EM', 26: 'SUB', 27: 'ESC', 28: 'FS', 29: 'GS',
+  30: 'RS', 31: 'US', 32: 'SP', 127: 'DEL',
+};
+---
+
+<div class="tool-wrap" data-tool="ascii">
+  <div class="filter-bar">
+    <label class="nav-search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5"/></svg>
+      <input type="search" data-ascii-q placeholder={L.search} aria-label={L.search} />
+    </label>
+    <span class="result-count" data-ascii-count></span>
+  </div>
+
+  <div class="data-table-scroll" style="max-width: 920px;">
+    <table class="data-table">
+      <thead><tr><th>{L.dec}</th><th>{L.hex}</th><th>{L.char}</th><th>{L.desc}</th></tr></thead>
+      <tbody data-ascii-body>
+        {Array.from({ length: 128 }, (_, i) => {
+          const ch = i === 32 ? '␣' : String.fromCharCode(i);
+          const label = CTRL[i] ?? (i >= 33 && i <= 126 ? '' : '');
+          return (
+            <tr data-ascii-row data-search={`${i} ${i.toString(16)} ${i.toString(16).toUpperCase()} ${ch} ${label}`.toLowerCase()}>
+              <td class="num">{i}</td>
+              <td class="num">{i.toString(16).toUpperCase().padStart(2, '0')}</td>
+              <td class="num" style="font-size: 1rem;">{ch}</td>
+              <td style="color: var(--text-faint);">{label || (locale === 'zh' ? '可打印字符' : 'printable')}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+  import { trackUse } from '../../lib/tool-ui';
+  import { copyText } from '../../lib/dom';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="ascii"]');
+  if (root) {
+    const q = root.querySelector<HTMLInputElement>('[data-ascii-q]');
+    const rows = Array.from(root.querySelectorAll<HTMLElement>('[data-ascii-row]'));
+    const count = root.querySelector<HTMLElement>('[data-ascii-count]');
+
+    const apply = () => {
+      const query = (q?.value ?? '').trim().toLowerCase();
+      let visible = 0;
+      for (const row of rows) {
+        const ok = !query || (row.dataset.search ?? '').includes(query);
+        row.hidden = !ok;
+        if (ok) visible += 1;
+      }
+      if (count) count.textContent = String(visible);
+    };
+    apply();
+
+    let debounce = 0;
+    q?.addEventListener('input', () => {
+      window.clearTimeout(debounce);
+      debounce = window.setTimeout(apply, 120);
+    });
+
+    // 点击行复制十进制码值
+    for (const row of rows) {
+      row.style.cursor = 'pointer';
+      row.addEventListener('click', () => {
+        void copyText(row.querySelector('.num')?.textContent ?? '').then(() => {
+          row.style.background = 'var(--accent-soft)';
+          window.setTimeout(() => (row.style.background = ''), 400);
+        });
+        trackUse('ascii', 'copy');
+      });
+    }
+  }
+</script>

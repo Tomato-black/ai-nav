@@ -1,0 +1,170 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  copy: t('tool.copy', locale),
+  copied: t('tool.copied', locale),
+  fail: t('tool.copyFail', locale),
+  clear: t('tool.clear', locale),
+  example: t('tool.example', locale),
+  encrypt: locale === 'zh' ? '加密 →' : 'Encrypt →',
+  decrypt: locale === 'zh' ? '← 解密' : '← Decrypt',
+  key: locale === 'zh' ? '密钥' : 'Key',
+  format: locale === 'zh' ? '密文格式' : 'Ciphertext format',
+  empty: locale === 'zh' ? '请填写密钥与内容' : 'Enter a key and some content',
+  bad: locale === 'zh' ? '密文解析失败：请检查格式' : 'Failed to parse ciphertext: check the format',
+  note: locale === 'zh' ? 'RC4 已不适用于新系统的安全场景，请优先使用 AES' : 'RC4 is deprecated for security — prefer AES for new systems',
+};
+---
+
+<div
+  class="tool-wrap"
+  data-tool="rc4"
+  data-t-empty={L.empty}
+  data-t-bad={L.bad}
+>
+  <div class="tool-bar">
+    <button type="button" class="btn btn-sm" data-action="encrypt">{L.encrypt}</button>
+    <button type="button" class="btn btn-sm" data-action="decrypt">{L.decrypt}</button>
+    <span class="spacer"></span>
+    <label class="field">
+      {L.key}
+      <input type="text" data-rc4-key placeholder="secret" spellcheck="false" style="width: 160px; font-family: var(--font-mono);" />
+    </label>
+    <label class="field">
+      {L.format}
+      <select data-rc4-format>
+        <option value="base64">Base64</option>
+        <option value="hex">Hex</option>
+      </select>
+    </label>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="example">{L.example}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="clear">{L.clear}</button>
+  </div>
+
+  <div class="tool-io">
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="rc4-in">{locale === 'zh' ? '明文 / 密文' : 'Plaintext / Ciphertext'}</label>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy="#rc4-in" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="rc4-in" class="tool-area" spellcheck="false"></textarea>
+      <p class="tool-status" data-status hidden></p>
+    </div>
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="rc4-out">{locale === 'zh' ? '密文 / 明文' : 'Ciphertext / Plaintext'}</label>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy="#rc4-out" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="rc4-out" class="tool-area" spellcheck="false" readonly></textarea>
+    </div>
+  </div>
+  <p class="search-hint" style="text-align: left; margin-top: 10px;">⚠ {L.note}</p>
+</div>
+
+<script>
+  import { bindCopy, clearStatus, setStatus, trackUse } from '../../lib/tool-ui';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="rc4"]');
+  if (root) {
+    const input = root.querySelector<HTMLTextAreaElement>('#rc4-in');
+    const output = root.querySelector<HTMLTextAreaElement>('#rc4-out');
+    const status = root.querySelector<HTMLElement>('[data-status]');
+    const keyEl = root.querySelector<HTMLInputElement>('[data-rc4-key]');
+    const formatEl = root.querySelector<HTMLSelectElement>('[data-rc4-format]');
+
+    const enc = new TextEncoder();
+    const dec = new TextDecoder();
+
+    /** 标准 RC4：KSA + PRGA */
+    const rc4 = (key: Uint8Array, data: Uint8Array): Uint8Array => {
+      const s = new Uint8Array(256);
+      for (let i = 0; i < 256; i++) s[i] = i;
+      let j = 0;
+      for (let i = 0; i < 256; i++) {
+        j = (j + s[i] + key[i % key.length]) & 0xff;
+        [s[i], s[j]] = [s[j], s[i]];
+      }
+      const out = new Uint8Array(data.length);
+      let i = 0;
+      j = 0;
+      for (let k = 0; k < data.length; k++) {
+        i = (i + 1) & 0xff;
+        j = (j + s[i]) & 0xff;
+        [s[i], s[j]] = [s[j], s[i]];
+        out[k] = data[k] ^ s[(s[i] + s[j]) & 0xff];
+      }
+      return out;
+    };
+
+    const toB64 = (bytes: Uint8Array): string => {
+      let s = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      }
+      return btoa(s);
+    };
+    const fromB64 = (s: string): Uint8Array =>
+      Uint8Array.from(atob(s.trim()), (c) => c.charCodeAt(0));
+    const toHex = (bytes: Uint8Array): string =>
+      Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    const fromHex = (s: string): Uint8Array => {
+      const clean = s.replace(/\s+/g, '');
+      if (!/^[0-9a-fA-F]*$/.test(clean) || clean.length % 2 !== 0) throw new Error('bad');
+      return new Uint8Array(clean.match(/.{2}/g)!.map((b) => parseInt(b, 16)));
+    };
+
+    const run = (mode: 'encrypt' | 'decrypt') => {
+      if (!input || !output || !status || !keyEl) return;
+      const src = input.value;
+      const key = enc.encode(keyEl.value);
+      if (!src.trim() || key.length === 0) {
+        setStatus(status, 'info', root.dataset.tEmpty ?? '');
+        return;
+      }
+      try {
+        if (mode === 'encrypt') {
+          const ct = rc4(key, enc.encode(src));
+          output.value = formatEl?.value === 'hex' ? toHex(ct) : toB64(ct);
+        } else {
+          const raw = formatEl?.value === 'hex' ? fromHex(src) : fromB64(src);
+          output.value = dec.decode(rc4(key, raw));
+        }
+        clearStatus(status);
+        trackUse('rc4', mode);
+      } catch {
+        setStatus(status, 'error', root.dataset.tBad ?? '');
+      }
+    };
+
+    root.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.action;
+        if (mode === 'encrypt') run('encrypt');
+        else if (mode === 'decrypt') run('decrypt');
+        else if (mode === 'clear') {
+          if (input) input.value = '';
+          if (output) output.value = '';
+          clearStatus(status);
+        } else if (mode === 'example' && input && keyEl) {
+          keyEl.value = 'legacy-key';
+          input.value = 'Hello RC4 — 你好';
+          run('encrypt');
+        }
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
+      const sel = btn.dataset.copy ?? '';
+      bindCopy(btn, () => root.querySelector<HTMLTextAreaElement>(sel)?.value ?? '');
+    });
+  }
+</script>

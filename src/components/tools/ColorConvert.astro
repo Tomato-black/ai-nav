@@ -1,0 +1,165 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  input: t('tool.input', locale),
+  copy: t('tool.copy', locale),
+  copied: t('tool.copied', locale),
+  fail: t('tool.copyFail', locale),
+  bad: locale === 'zh' ? '无法识别这个颜色值' : 'Unrecognized color value',
+  formats: [
+    { key: 'hex', label: 'HEX' },
+    { key: 'rgb', label: 'RGB' },
+    { key: 'hsl', label: 'HSL' },
+  ],
+};
+---
+
+<div
+  class="tool-wrap"
+  data-tool="color-convert"
+  data-t-bad={L.bad}
+  data-locale={locale}
+>
+  <div class="tool-bar">
+    <label class="field">
+      {L.input}
+      <input type="text" data-color-input value="#0c7a6f" spellcheck="false"
+        placeholder="#0c7a6f / rgb(12 122 111) / hsl(172 81% 26%)"
+        style="width: 320px; font-family: var(--font-mono);" />
+    </label>
+    <input type="color" data-color-picker value="#0c7a6f" style="width: 42px; height: 34px; border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--bg-card); cursor: pointer;" aria-label="color picker" />
+  </div>
+
+  <div class="form-grid" style="max-width: 920px;">
+    {L.formats.map((f) => (
+      <div class="form-card" style="display: flex; align-items: center; gap: 12px;">
+        <div data-swatch={f.key} style="width: 46px; height: 46px; border-radius: var(--r-ctl); border: 1px solid var(--line); background: #0c7a6f; flex: none;"></div>
+        <div style="flex: 1; min-width: 0;">
+          <h3 style="margin-bottom: 4px;">{f.label}</h3>
+          <div style="font-family: var(--font-mono); font-size: 0.875rem; word-break: break-all;" data-color-out={f.key}></div>
+        </div>
+        <button type="button" class="btn btn-sm btn-secondary" data-copy-color={f.key} data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+      </div>
+    ))}
+  </div>
+  <p class="tool-status" data-status hidden style="margin-top: 12px; border: 1px solid var(--line); border-radius: var(--r-card);"></p>
+</div>
+
+<script>
+  import { bindCopy, clearStatus, setStatus, trackUse } from '../../lib/tool-ui';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="color-convert"]');
+  if (root) {
+    const locale = root.dataset.locale === 'en' ? 'en' : 'zh';
+    const input = root.querySelector<HTMLInputElement>('[data-color-input]');
+    const picker = root.querySelector<HTMLInputElement>('[data-color-picker]');
+    const status = root.querySelector<HTMLElement>('[data-status]');
+    const outs = new Map<string, HTMLElement>();
+    const swatches = new Map<string, HTMLElement>();
+    root.querySelectorAll<HTMLElement>('[data-color-out]').forEach((el) => outs.set(el.dataset.colorOut ?? '', el));
+    root.querySelectorAll<HTMLElement>('[data-swatch]').forEach((el) => swatches.set(el.dataset.swatch ?? '', el));
+
+    type RGB = { r: number; g: number; b: number; a: number };
+
+    const parse = (raw: string): RGB | null => {
+      const s = raw.trim().toLowerCase();
+      let m = /^#?([0-9a-f]{3,8})$/.exec(s);
+      if (m) {
+        const h = m[1];
+        const norm = h.length === 3 ? h.split('').map((c) => c + c).join('') : h;
+        if (norm.length !== 6 && norm.length !== 8) return null;
+        return {
+          r: parseInt(norm.slice(0, 2), 16),
+          g: parseInt(norm.slice(2, 4), 16),
+          b: parseInt(norm.slice(4, 6), 16),
+          a: norm.length === 8 ? parseInt(norm.slice(6, 8), 16) / 255 : 1,
+        };
+      }
+      m = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.%]+))?\s*\)$/.exec(s);
+      if (m) {
+        const alphaRaw = m[4];
+        return {
+          r: Math.min(255, +m[1]), g: Math.min(255, +m[2]), b: Math.min(255, +m[3]),
+          a: alphaRaw === undefined ? 1 : alphaRaw.endsWith('%') ? parseFloat(alphaRaw) / 100 : parseFloat(alphaRaw),
+        };
+      }
+      m = /^hsla?\(\s*([\d.]+)[\s,]+([\d.]+)%[\s,]+([\d.]+)%(?:[\s,/]+([\d.%]+))?\s*\)$/.exec(s);
+      if (m) {
+        const rgb = hslToRgb(+m[1], +m[2] / 100, +m[3] / 100);
+        const alphaRaw = m[4];
+        return { ...rgb, a: alphaRaw === undefined ? 1 : alphaRaw.endsWith('%') ? parseFloat(alphaRaw) / 100 : parseFloat(alphaRaw) };
+      }
+      return null;
+    };
+
+    const hslToRgb = (h: number, s: number, l: number): { r: number; g: number; b: number } => {
+      const k = (n: number) => (n + h / 30) % 12;
+      const a = s * Math.min(l, 1 - l);
+      const f = (n: number) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+      return { r: Math.round(255 * f(0)), g: Math.round(255 * f(8)), b: Math.round(255 * f(4)) };
+    };
+
+    const rgbToHsl = (r: number, g: number, b: number): { h: number; s: number; l: number } => {
+      const R = r / 255, G = g / 255, B = b / 255;
+      const max = Math.max(R, G, B), min = Math.min(R, G, B);
+      const l = (max + min) / 2;
+      const d = max - min;
+      const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+      let h = 0;
+      if (d !== 0) {
+        if (max === R) h = 60 * (((G - B) / d) % 6);
+        else if (max === G) h = 60 * ((B - R) / d + 2);
+        else h = 60 * ((R - G) / d + 4);
+      }
+      return { h: (h + 360) % 360, s, l };
+    };
+
+    const hex2 = (n: number) => Math.round(n).toString(16).padStart(2, '0');
+
+    const render = (raw: string, fromPicker: boolean) => {
+      const c = parse(raw);
+      if (!c) {
+        if (status) setStatus(status, 'error', root.dataset.tBad ?? '');
+        return;
+      }
+      clearStatus(status);
+      const hex = `#${hex2(c.r)}${hex2(c.g)}${hex2(c.b)}` + (c.a < 1 ? hex2(c.a * 255) : '');
+      const rgb = c.a < 1
+        ? `rgba(${c.r}, ${c.g}, ${c.b}, ${Math.round(c.a * 100) / 100})`
+        : `rgb(${c.r}, ${c.g}, ${c.b})`;
+      const { h, s, l } = rgbToHsl(c.r, c.g, c.b);
+      const hsl = c.a < 1
+        ? `hsla(${Math.round(h)}, ${Math.round(s * 100)}%, ${Math.round(l * 100)}%, ${Math.round(c.a * 100) / 100})`
+        : `hsl(${Math.round(h)}, ${Math.round(s * 100)}%, ${Math.round(l * 100)}%)`;
+      const values: Record<string, string> = { hex, rgb, hsl };
+      for (const [k, el] of outs) el.textContent = values[k] ?? '';
+      const bg = `rgba(${c.r}, ${c.g}, ${c.b}, ${c.a})`;
+      for (const el of swatches.values()) el.style.background = bg;
+      if (!fromPicker && picker) picker.value = hex.slice(0, 7);
+      if (input && input.value !== raw) input.value = raw;
+    };
+
+    input?.addEventListener('input', () => {
+      render(input.value, false);
+      trackUse('color-convert', 'input');
+    });
+    picker?.addEventListener('input', () => {
+      if (picker.value && input) {
+        input.value = picker.value;
+        render(picker.value, true);
+      }
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-copy-color]').forEach((btn) => {
+      const key = btn.dataset.copyColor ?? '';
+      bindCopy(btn, () => outs.get(key)?.textContent ?? '');
+    });
+
+    render('#0c7a6f', false);
+  }
+</script>

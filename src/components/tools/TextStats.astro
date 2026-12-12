@@ -1,0 +1,109 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  input: t('tool.input', locale),
+  copy: t('tool.copy', locale),
+  copied: t('tool.copied', locale),
+  fail: t('tool.copyFail', locale),
+  clear: t('tool.clear', locale),
+  example: t('tool.example', locale),
+  live: locale === 'zh' ? '输入即统计' : 'Counted as you type',
+  rows: [
+    { key: 'chars', label: locale === 'zh' ? '总字符（含空格）' : 'Characters (with spaces)' },
+    { key: 'noWs', label: locale === 'zh' ? '非空白字符' : 'Characters (no spaces)' },
+    { key: 'cjk', label: locale === 'zh' ? '中文字符' : 'CJK characters' },
+    { key: 'latin', label: locale === 'zh' ? '英文字母' : 'Latin letters' },
+    { key: 'digits', label: locale === 'zh' ? '数字' : 'Digits' },
+    { key: 'punct', label: locale === 'zh' ? '标点符号' : 'Punctuation' },
+    { key: 'words', label: locale === 'zh' ? '英文单词' : 'English words' },
+    { key: 'lines', label: locale === 'zh' ? '行数' : 'Lines' },
+  ],
+};
+---
+
+<div class="tool-wrap" data-tool="text-stats">
+  <div class="tool-bar">
+    <span class="field" style="color: var(--text-faint);">{L.live}</span>
+    <span class="spacer"></span>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="example">{L.example}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="clear">{L.clear}</button>
+  </div>
+
+  <div class="tool-io single">
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="ts-in">{L.input}</label>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy="#ts-in" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="ts-in" class="tool-area" spellcheck="false" placeholder={locale === 'zh' ? '粘贴需要统计的文本…' : 'Paste text to measure…'}></textarea>
+    </div>
+  </div>
+
+  <div class="tool-results" style="margin-top: 14px;">
+    {L.rows.map((r) => (
+      <div class="result-row">
+        <span class="result-label" style="width: 150px;">{r.label}</span>
+        <span class="result-value" data-v={r.key}>0</span>
+      </div>
+    ))}
+  </div>
+</div>
+
+<script>
+  import { trackUse } from '../../lib/tool-ui';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="text-stats"]');
+  if (root) {
+    const input = root.querySelector<HTMLTextAreaElement>('#ts-in');
+    const cells = new Map<string, HTMLElement>();
+    root.querySelectorAll<HTMLElement>('[data-v]').forEach((el) => cells.set(el.dataset.v ?? '', el));
+
+    const count = () => {
+      const text = input?.value ?? '';
+      const cjk = (text.match(/[㐀-䶿一-鿿豈-﫿぀-ヿ가-힯]/g) ?? []).length;
+      const latin = (text.match(/[A-Za-z]/g) ?? []).length;
+      const digits = (text.match(/[0-9]/g) ?? []).length;
+      const punct = (text.match(/[!-\/:-@\[-`{-~，。！？；：、“”‘’（）《》【】—…·]/g) ?? []).length;
+      const words = (text.match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g) ?? []).length;
+      const values: Record<string, number> = {
+        chars: text.length,
+        noWs: text.replace(/\s/g, '').length,
+        cjk,
+        latin,
+        digits,
+        punct,
+        words,
+        lines: text === '' ? 0 : text.split('\n').length,
+      };
+      for (const [k, el] of cells) el.textContent = String(values[k] ?? 0);
+    };
+
+    let debounce = 0;
+    input?.addEventListener('input', () => {
+      window.clearTimeout(debounce);
+      debounce = window.setTimeout(() => {
+        count();
+        trackUse('text-stats', 'count');
+      }, 150);
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!input) return;
+        input.value = btn.dataset.action === 'example'
+          ? 'AI 工具导航：Find the AI that works for you.\n1234567890，标点符号！？\nThree English words here.'
+          : '';
+        count();
+      });
+    });
+
+    count();
+  }
+</script>

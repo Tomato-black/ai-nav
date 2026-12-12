@@ -1,0 +1,221 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  copy: t('tool.copy', locale),
+  copied: t('tool.copied', locale),
+  fail: t('tool.copyFail', locale),
+  clear: t('tool.clear', locale),
+  example: t('tool.example', locale),
+  encrypt: locale === 'zh' ? '加密 →' : 'Encrypt →',
+  decrypt: locale === 'zh' ? '← 解密' : '← Decrypt',
+  mode: locale === 'zh' ? '模式' : 'Mode',
+  key: locale === 'zh' ? '密钥（16/24/32 字节）' : 'Key (16/24/32 bytes)',
+  iv: locale === 'zh' ? 'IV（16 字节）' : 'IV (16 bytes)',
+  format: locale === 'zh' ? '密文格式' : 'Ciphertext format',
+  empty: locale === 'zh' ? '请填写密钥（IV 为可选，GCM 不填则随机生成）' : 'Enter a key (IV optional — random for GCM)',
+  badKey: locale === 'zh' ? '密钥长度必须是 16、24 或 32 字节（UTF-8）' : 'Key must be 16, 24, or 32 UTF-8 bytes',
+  badIv: locale === 'zh' ? 'IV 必须是 16 字节（UTF-8）' : 'IV must be 16 UTF-8 bytes',
+  failCrypt: locale === 'zh' ? '加/解密失败：请检查密钥、IV 与密文格式是否匹配' : 'Failed: check key, IV, and ciphertext format',
+  note: locale === 'zh' ? '密钥长度决定 AES-128/192/256；GCM 模式解密时需要把随机 IV 放在密文开头' : 'Key length selects AES-128/192/256; GCM prepends the random IV to the ciphertext',
+};
+---
+
+<div
+  class="tool-wrap"
+  data-tool="aes"
+  data-t-empty={L.empty}
+  data-t-badkey={L.badKey}
+  data-t-badiv={L.badIv}
+  data-t-failcrypt={L.failCrypt}
+>
+  <div class="tool-bar">
+    <button type="button" class="btn btn-sm" data-action="encrypt">{L.encrypt}</button>
+    <button type="button" class="btn btn-sm" data-action="decrypt">{L.decrypt}</button>
+    <span class="spacer"></span>
+    <label class="field">
+      {L.mode}
+      <select data-aes-mode>
+        <option value="CBC">AES-CBC</option>
+        <option value="GCM">AES-GCM</option>
+      </select>
+    </label>
+    <label class="field">
+      {L.format}
+      <select data-aes-format>
+        <option value="base64">Base64</option>
+        <option value="hex">Hex</option>
+      </select>
+    </label>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="example">{L.example}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="clear">{L.clear}</button>
+  </div>
+
+  <div class="form-card" style="max-width: 920px; margin-bottom: 14px;">
+    <div class="form-row">
+      <label class="field" style="flex: 1; min-width: 220px;">
+        {L.key}
+        <input type="text" data-aes-key placeholder="my-secret-key-16" spellcheck="false" style="width: 100%; font-family: var(--font-mono);" />
+      </label>
+      <label class="field" style="flex: 1; min-width: 180px;">
+        {L.iv}
+        <input type="text" data-aes-iv placeholder="1234567890abcdef" spellcheck="false" style="width: 100%; font-family: var(--font-mono);" />
+      </label>
+    </div>
+  </div>
+
+  <div class="tool-io">
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="aes-in">{locale === 'zh' ? '明文 / 密文' : 'Plaintext / Ciphertext'}</label>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy="#aes-in" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="aes-in" class="tool-area" spellcheck="false"></textarea>
+      <p class="tool-status" data-status hidden></p>
+    </div>
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="aes-out">{locale === 'zh' ? '密文 / 明文' : 'Ciphertext / Plaintext'}</label>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy="#aes-out" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="aes-out" class="tool-area" spellcheck="false" readonly></textarea>
+    </div>
+  </div>
+  <p class="search-hint" style="text-align: left; margin-top: 10px;">⚠ {L.note}</p>
+</div>
+
+<script>
+  import { bindCopy, clearStatus, setStatus, trackUse } from '../../lib/tool-ui';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="aes"]');
+  if (root) {
+    const input = root.querySelector<HTMLTextAreaElement>('#aes-in');
+    const output = root.querySelector<HTMLTextAreaElement>('#aes-out');
+    const status = root.querySelector<HTMLElement>('[data-status]');
+    const keyEl = root.querySelector<HTMLInputElement>('[data-aes-key]');
+    const ivEl = root.querySelector<HTMLInputElement>('[data-aes-iv]');
+    const modeEl = root.querySelector<HTMLSelectElement>('[data-aes-mode]');
+    const formatEl = root.querySelector<HTMLSelectElement>('[data-aes-format]');
+
+    const enc = new TextEncoder();
+    const dec = new TextDecoder();
+
+    const keyBytes = (): Uint8Array | null => {
+      const bytes = enc.encode(keyEl?.value ?? '');
+      return [16, 24, 32].includes(bytes.length) ? bytes : null;
+    };
+    const ivBytes = (): Uint8Array | null => {
+      const bytes = enc.encode(ivEl?.value ?? '');
+      return bytes.length === 16 ? bytes : null;
+    };
+    const toHex = (buf: ArrayBuffer): string =>
+      Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+    const fromHex = (s: string): Uint8Array => {
+      const clean = s.replace(/\s+/g, '');
+      if (!/^[0-9a-fA-F]*$/.test(clean) || clean.length % 2 !== 0) throw new Error('bad hex');
+      return new Uint8Array(clean.match(/.{2}/g)!.map((b) => parseInt(b, 16)));
+    };
+    /** 分块二进制→Base64，防大文本 spread 栈溢出 */
+    const toB64 = (bytes: Uint8Array): string => {
+      let s = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      }
+      return btoa(s);
+    };
+
+    const run = async (mode: 'encrypt' | 'decrypt') => {
+      if (!input || !output || !status) return;
+      const src = input.value;
+      if (!src.trim()) {
+        setStatus(status, 'info', root.dataset.tEmpty ?? '');
+        return;
+      }
+      const keyRaw = keyBytes();
+      if (!keyRaw) {
+        setStatus(status, 'error', root.dataset.tBadkey ?? '');
+        return;
+      }
+      const gcm = modeEl?.value === 'GCM';
+      let iv: Uint8Array;
+      if (gcm && mode === 'encrypt') {
+        iv = ivBytes() ?? crypto.getRandomValues(new Uint8Array(12));
+      } else {
+        const ivRaw = gcm ? (ivEl?.value ? ivBytes() : null) : ivBytes();
+        if (gcm && mode === 'decrypt') {
+          // 密文开头 12 字节为 IV
+          try {
+            const raw = formatEl?.value === 'hex' ? fromHex(src) : Uint8Array.from(atob(src), (c) => c.charCodeAt(0));
+            iv = raw.slice(0, 12);
+            input.value = src; // 保持原密文
+          } catch {
+            setStatus(status, 'error', root.dataset.tFailcrypt ?? '');
+            return;
+          }
+        } else {
+          iv = ivRaw ?? new Uint8Array(16);
+          if (!ivRaw && !gcm) {
+            setStatus(status, 'error', root.dataset.tBadiv ?? '');
+            return;
+          }
+        }
+      }
+      try {
+        const algo = gcm ? 'AES-GCM' : 'AES-CBC';
+        const key = await crypto.subtle.importKey('raw', keyRaw as unknown as BufferSource, algo, false, ['encrypt', 'decrypt']);
+        if (mode === 'encrypt') {
+          const params = gcm
+            ? { name: 'AES-GCM', iv: iv as unknown as BufferSource }
+            : { name: 'AES-CBC', iv: iv as unknown as BufferSource };
+          const ct = new Uint8Array(await crypto.subtle.encrypt(params as AesCbcParams | AesGcmParams, key, enc.encode(src)));
+          const full = gcm ? new Uint8Array([...(iv as Uint8Array), ...ct]) : ct;
+          output.value = formatEl?.value === 'hex' ? toHex(full.buffer) : toB64(full);
+          clearStatus(status);
+        } else {
+          const raw = formatEl?.value === 'hex' ? fromHex(src) : Uint8Array.from(atob(src), (c) => c.charCodeAt(0));
+          const body = gcm ? raw.slice(12) : raw;
+          const params = gcm
+            ? { name: 'AES-GCM', iv: (gcm ? raw.slice(0, 12) : iv) as unknown as BufferSource }
+            : { name: 'AES-CBC', iv: iv as unknown as BufferSource };
+          const pt = await crypto.subtle.decrypt(params as AesCbcParams | AesGcmParams, key, body as unknown as BufferSource);
+          output.value = dec.decode(pt);
+          clearStatus(status);
+        }
+        trackUse('aes', mode);
+      } catch {
+        setStatus(status, 'error', root.dataset.tFailcrypt ?? '');
+      }
+    };
+
+    root.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.action;
+        if (mode === 'encrypt') void run('encrypt');
+        else if (mode === 'decrypt') void run('decrypt');
+        else if (mode === 'clear') {
+          if (input) input.value = '';
+          if (output) output.value = '';
+          clearStatus(status);
+        } else if (mode === 'example' && input && keyEl && ivEl) {
+          keyEl.value = 'my-secret-key-16';
+          ivEl.value = '1234567890abcdef';
+          input.value = '你好，AI Toolbox!';
+          void run('encrypt');
+        }
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
+      const sel = btn.dataset.copy ?? '';
+      bindCopy(btn, () => root.querySelector<HTMLTextAreaElement>(sel)?.value ?? '');
+    });
+  }
+</script>

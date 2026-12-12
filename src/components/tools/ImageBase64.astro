@@ -1,0 +1,113 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  choose: locale === 'zh' ? '选择图片' : 'Choose image',
+  dataUrl: 'Data URL',
+  raw: locale === 'zh' ? '纯 Base64' : 'Raw Base64',
+  copy: t('tool.copy', locale),
+  copied: t('tool.copied', locale),
+  fail: t('tool.copyFail', locale),
+  clear: t('tool.clear', locale),
+  info: locale === 'zh' ? '文件信息' : 'File info',
+  inflation: locale === 'zh' ? 'Base64 膨胀' : 'Base64 inflation',
+  note: locale === 'zh' ? '图片在浏览器本地编码，不会上传' : 'Encoded locally in your browser — nothing uploads',
+  none: locale === 'zh' ? '还没有选择图片' : 'No image selected yet',
+};
+---
+
+<div class="tool-wrap" data-tool="image-base64" data-locale={locale}>
+  <div class="tool-bar">
+    <label class="btn btn-sm" style="cursor: pointer;">
+      {L.choose}
+      <input type="file" data-file accept="image/*" style="display: none;" />
+    </label>
+    <span class="spacer"></span>
+    <span class="field" data-info style="font-family: var(--font-mono); color: var(--text-soft);">{L.none}</span>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="clear">{L.clear}</button>
+  </div>
+
+  <div data-preview style="margin-bottom: 14px; display: grid; place-items: center; background: var(--bg-inset); border: 1px solid var(--line); border-radius: var(--r-card); min-height: 160px; color: var(--text-faint); font-size: 0.8125rem; max-width: 920px;">{L.none}</div>
+
+  <div class="tool-io">
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="i64-url">{L.dataUrl}</label>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy="#i64-url" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="i64-url" class="tool-area" readonly style="min-height: 130px; font-size: 0.75rem;" placeholder="data:image/png;base64,..."></textarea>
+    </div>
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="i64-raw">{L.raw}</label>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy="#i64-raw" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="i64-raw" class="tool-area" readonly style="min-height: 130px; font-size: 0.75rem;"></textarea>
+    </div>
+  </div>
+  <p class="search-hint" style="text-align: left; margin-top: 10px;">🖼 {L.note}</p>
+</div>
+
+<script>
+  import { bindCopy, trackUse } from '../../lib/tool-ui';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="image-base64"]');
+  if (root) {
+    const locale = root.dataset.locale === 'en' ? 'en' : 'zh';
+    const fileInput = root.querySelector<HTMLInputElement>('[data-file]');
+    const preview = root.querySelector<HTMLElement>('[data-preview]');
+    const info = root.querySelector<HTMLElement>('[data-info]');
+    const urlEl = root.querySelector<HTMLTextAreaElement>('#i64-url');
+    const rawEl = root.querySelector<HTMLTextAreaElement>('#i64-raw');
+
+    const fmtSize = (n: number): string => (n > 1048576 ? `${(n / 1048576).toFixed(2)} MB` : `${(n / 1024).toFixed(1)} KB`);
+
+    fileInput?.addEventListener('change', () => {
+      const file = fileInput.files?.[0];
+      if (!file || !preview) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = String(reader.result ?? '');
+        if (urlEl) urlEl.value = dataUrl;
+        if (rawEl) rawEl.value = dataUrl.split(',')[1] ?? '';
+        preview.innerHTML = '';
+        const img = document.createElement('img');
+        img.src = dataUrl;
+        img.style.maxHeight = '200px';
+        img.style.maxWidth = '100%';
+        img.style.borderRadius = '8px';
+        preview.append(img);
+        if (info) {
+          const b64Size = Math.ceil(file.size / 3) * 4;
+          const infl = `+${(((b64Size - file.size) / file.size) * 100).toFixed(0)}%`;
+          info.textContent = `${file.type || '?'} · ${fmtSize(file.size)} · ${locale === 'en' ? 'inflation' : '膨胀'} ${infl}`;
+        }
+        trackUse('image-base64', 'encode');
+      };
+      reader.readAsDataURL(file);
+    });
+
+    root.querySelector<HTMLButtonElement>('[data-action="clear"]')?.addEventListener('click', () => {
+      if (urlEl) urlEl.value = '';
+      if (rawEl) rawEl.value = '';
+      if (preview) {
+        preview.innerHTML = locale === 'en' ? 'No image selected yet' : '还没有选择图片';
+      }
+      if (info) info.textContent = locale === 'en' ? 'No image selected yet' : '还没有选择图片';
+      if (fileInput) fileInput.value = '';
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
+      const sel = btn.dataset.copy ?? '';
+      bindCopy(btn, () => root.querySelector<HTMLTextAreaElement>(sel)?.value ?? '');
+    });
+  }
+</script>

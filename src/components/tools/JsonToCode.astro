@@ -1,0 +1,329 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  input: t('tool.input', locale),
+  output: t('tool.output', locale),
+  copy: t('tool.copy', locale),
+  copied: t('tool.copied', locale),
+  fail: t('tool.copyFail', locale),
+  clear: t('tool.clear', locale),
+  example: t('tool.example', locale),
+  convert: locale === 'zh' ? '生成代码 →' : 'Generate →',
+  rootName: locale === 'zh' ? '根类型名' : 'Root type',
+  lang: locale === 'zh' ? '目标语言' : 'Language',
+  empty: locale === 'zh' ? '请先输入 JSON 对象' : 'Paste a JSON object first',
+  notObj: locale === 'zh' ? '顶层必须是 JSON 对象（{…}）' : 'Top level must be a JSON object ({…})',
+};
+
+const LANGS = [
+  { id: 'typescript', label: 'TypeScript' },
+  { id: 'java', label: 'Java' },
+  { id: 'go', label: 'Go' },
+  { id: 'python', label: 'Python' },
+  { id: 'kotlin', label: 'Kotlin' },
+  { id: 'rust', label: 'Rust' },
+  { id: 'csharp', label: 'C#' },
+];
+---
+
+<div
+  class="tool-wrap"
+  data-tool="json-to-code"
+  data-t-empty={L.empty}
+  data-t-notobj={L.notObj}
+>
+  <div class="tool-bar">
+    <button type="button" class="btn btn-sm" data-action="convert">{L.convert}</button>
+    <span class="spacer"></span>
+    <label class="field">
+      {L.lang}
+      <select data-lang>
+        {LANGS.map((l) => (
+          <option value={l.id}>{l.label}</option>
+        ))}
+      </select>
+    </label>
+    <label class="field">
+      {L.rootName}
+      <input type="text" data-root value="Root" style="width: 110px;" />
+    </label>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="example">{L.example}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="clear">{L.clear}</button>
+  </div>
+
+  <div class="tool-io">
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="jtc-in">{L.input}</label>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy="#jtc-in" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="jtc-in" class="tool-area" spellcheck="false" placeholder='{"id":1,"name":"tom","tags":["a","b"]}'></textarea>
+      <p class="tool-status" data-status hidden></p>
+    </div>
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="jtc-out">{L.output}</label>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy="#jtc-out" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="jtc-out" class="tool-area" spellcheck="false" readonly placeholder="public class Root { ... }"></textarea>
+    </div>
+  </div>
+</div>
+
+<script>
+  import { bindCopy, clearStatus, setStatus, trackUse } from '../../lib/tool-ui';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="json-to-code"]');
+  if (root) {
+    const input = root.querySelector<HTMLTextAreaElement>('#jtc-in');
+    const output = root.querySelector<HTMLTextAreaElement>('#jtc-out');
+    const status = root.querySelector<HTMLElement>('[data-status]');
+    const rootInput = root.querySelector<HTMLInputElement>('[data-root]');
+    const langSel = root.querySelector<HTMLSelectElement>('[data-lang]');
+
+    /* ---------- 分析：JSON → 中立类型定义 ---------- */
+    type Neutral =
+      | { kind: 'prim'; name: 'string' | 'int' | 'float' | 'bool' | 'null' | 'any' }
+      | { kind: 'ref'; name: string }
+      | { kind: 'array'; elem: Neutral };
+
+    interface Def {
+      name: string;
+      fields: { key: string; type: Neutral }[];
+    }
+
+    const pascal = (s: string): string =>
+      s.replace(/[^A-Za-z0-9]+(.)?/g, (_, c: string | undefined) => (c ? c.toUpperCase() : ''))
+        .replace(/^./, (c) => c.toUpperCase()) || 'Item';
+
+    const analyze = (value: unknown, rootName: string): Def[] => {
+      const defs: Def[] = [];
+      const used = new Set<string>();
+      const uniqueName = (base: string): string => {
+        let name = pascal(base);
+        let i = 2;
+        while (used.has(name)) name = `${pascal(base) || 'Item'}${i++}`;
+        used.add(name);
+        return name;
+      };
+      const mergeObjects = (objs: Record<string, unknown>[]): Record<string, unknown> => {
+        const merged: Record<string, unknown> = {};
+        for (const o of objs) for (const [k, v] of Object.entries(o)) {
+          if (!(k in merged) || merged[k] === null) merged[k] = v;
+        }
+        return merged;
+      };
+      const primOf = (v: unknown): Neutral | null => {
+        if (v === null) return { kind: 'prim', name: 'null' };
+        if (typeof v === 'string') return { kind: 'prim', name: 'string' };
+        if (typeof v === 'number') return { kind: 'prim', name: Number.isInteger(v) ? 'int' : 'float' };
+        if (typeof v === 'boolean') return { kind: 'prim', name: 'bool' };
+        return null;
+      };
+      const unify = (types: Neutral[]): Neutral => {
+        const uniq = new Map<string, Neutral>();
+        for (const t of types) uniq.set(JSON.stringify(t), t);
+        if (uniq.size === 1) return [...uniq.values()][0];
+        const prims = [...uniq.values()].filter((t) => t.kind === 'prim');
+        const names = new Set(prims.map((t) => (t as { name: string }).name));
+        if (prims.length === uniq.size) {
+          if (names.has('null') && names.size === 2) return [...uniq.values()].find((t) => (t as { name: string }).name !== 'null')!;
+          if (names.has('int') && names.has('float') && names.size <= 3) return { kind: 'prim', name: 'float' };
+        }
+        return { kind: 'prim', name: 'any' };
+      };
+      const typeOf = (val: unknown, name: string): Neutral => {
+        const p = primOf(val);
+        if (p) return p;
+        if (Array.isArray(val)) {
+          if (val.length === 0) return { kind: 'array', elem: { kind: 'prim', name: 'any' } };
+          const allObjs = val.every((v) => v !== null && typeof v === 'object' && !Array.isArray(v));
+          if (allObjs) {
+            return { kind: 'array', elem: typeOf(mergeObjects(val as Record<string, unknown>[]), name.replace(/s$/, '')) };
+          }
+          return { kind: 'array', elem: unify(val.map((v) => typeOf(v, name))) };
+        }
+        const defName = uniqueName(name);
+        const fields = Object.entries(val as Record<string, unknown>).map(([k, v]) => ({
+          key: k,
+          type: typeOf(v, k),
+        }));
+        defs.push({ name: defName, fields });
+        return { kind: 'ref', name: defName };
+      };
+      typeOf(value, rootName || 'Root');
+      return defs;
+    };
+
+    /* ---------- 渲染：中立定义 → 目标语言 ---------- */
+    type Lang = 'typescript' | 'java' | 'go' | 'python' | 'kotlin' | 'rust' | 'csharp';
+
+    const pascalKey = (s: string): string => pascal(s);
+    const snakeKey = (s: string): string =>
+      s.replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/[^A-Za-z0-9]+/g, '_').toLowerCase().replace(/^_|_$/g, '') || 'field';
+    const ident = (s: string): string => (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(s) ? s : s.replace(/[^A-Za-z0-9_$]+/g, '_').replace(/^([0-9])/, '_$1'));
+
+    const render = (defs: Def[], lang: Lang): string => {
+      const mapPrim: Record<string, Record<string, string>> = {
+        typescript: { string: 'string', int: 'number', float: 'number', bool: 'boolean', null: 'null', any: 'unknown' },
+        java: { string: 'String', int: 'Long', float: 'Double', bool: 'Boolean', null: 'Object', any: 'Object' },
+        go: { string: 'string', int: 'int64', float: 'float64', bool: 'bool', null: 'interface{}', any: 'interface{}' },
+        python: { string: 'str', int: 'int', float: 'float', bool: 'bool', null: 'None', any: 'Any' },
+        kotlin: { string: 'String', int: 'Long', float: 'Double', bool: 'Boolean', null: 'Any?', any: 'Any' },
+        rust: { string: 'String', int: 'i64', float: 'f64', bool: 'bool', null: 'serde_json::Value', any: 'serde_json::Value' },
+        csharp: { string: 'string', int: 'long', float: 'double', bool: 'bool', null: 'object', any: 'object' },
+      };
+      const arrWrap: Record<string, (t: string) => string> = {
+        typescript: (t) => `${t}[]`,
+        java: (t) => `List<${t}>`,
+        go: (t) => `[]${t}`,
+        python: (t) => `List[${t}]`,
+        kotlin: (t) => `List<${t}>`,
+        rust: (t) => `Vec<${t}>`,
+        csharp: (t) => `List<${t}>`,
+      };
+      const typeName = (t: Neutral): string =>
+        t.kind === 'prim' ? mapPrim[lang][t.name]
+        : t.kind === 'array' ? arrWrap[lang](typeName(t.elem))
+        : t.name;
+
+      const blocks: string[] = [];
+      for (const def of defs) {
+        const lines: string[] = [];
+        if (lang === 'typescript') {
+          lines.push(`interface ${def.name} {`);
+          for (const f of def.fields) lines.push(`  ${ident(f.key)}: ${typeName(f.type)};`);
+          lines.push('}');
+        } else if (lang === 'java') {
+          lines.push(`public class ${def.name} {`);
+          for (const f of def.fields) {
+            const fn = ident(f.key);
+            if (fn !== f.key) lines.push(`    @JsonProperty("${f.key}")`);
+            lines.push(`    private ${typeName(f.type)} ${fn};`);
+          }
+          lines.push('}');
+        } else if (lang === 'go') {
+          lines.push(`type ${def.name} struct {`);
+          for (const f of def.fields) {
+            lines.push(`    ${pascalKey(f.key)} ${typeName(f.type)} \`json:"${f.key}"\``);
+          }
+          lines.push('}');
+        } else if (lang === 'python') {
+          lines.push('@dataclass');
+          lines.push(`class ${def.name}:`);
+          if (def.fields.length === 0) lines.push('    pass');
+          for (const f of def.fields) {
+            const fn = snakeKey(f.key);
+            lines.push(`    ${ident(fn)}: ${typeName(f.type)}`);
+          }
+        } else if (lang === 'kotlin') {
+          lines.push(`data class ${def.name}(`);
+          def.fields.forEach((f, i) => {
+            const fn = ident(f.key);
+            const suffix = i === def.fields.length - 1 ? '' : ',';
+            if (fn !== f.key) lines.push(`    @SerialName("${f.key}")`);
+            lines.push(`    val ${fn}: ${typeName(f.type)}${suffix}`);
+          });
+          lines.push(')');
+        } else if (lang === 'rust') {
+          lines.push('#[derive(Debug, Clone, Serialize, Deserialize)]');
+          lines.push(`struct ${def.name} {`);
+          for (const f of def.fields) {
+            const fn = snakeKey(f.key);
+            if (fn !== f.key) lines.push(`    #[serde(rename = "${f.key}")]`);
+            lines.push(`    ${fn}: ${typeName(f.type)},`);
+          }
+          lines.push('}');
+        } else {
+          lines.push(`public class ${def.name} {`);
+          for (const f of def.fields) {
+            const fn = pascalKey(f.key);
+            if (fn !== f.key) lines.push(`    [JsonPropertyName("${f.key}")]`);
+            lines.push(`    public ${typeName(f.type)} ${fn} { get; set; }`);
+          }
+          lines.push('}');
+        }
+        blocks.push(lines.join('\n'));
+      }
+
+      // 头部 import 指引
+      const headers: Record<string, string> = {
+        typescript: '',
+        java: 'import java.util.List;\nimport com.fasterxml.jackson.annotation.JsonProperty;\n',
+        go: '',
+        python: 'from dataclasses import dataclass\nfrom typing import List, Any, Optional\n',
+        kotlin: 'import kotlinx.serialization.SerialName\nimport kotlinx.serialization.Serializable\n',
+        rust: 'use serde::{Deserialize, Serialize};\n',
+        csharp: 'using System.Collections.Generic;\nusing System.Text.Json.Serialization;\n',
+      };
+      const header = headers[lang] ?? '';
+      return `${header ? header + '\n' : ''}${blocks.join('\n\n')}\n`;
+    };
+
+    const convert = () => {
+      if (!input || !output || !status) return;
+      const src = input.value;
+      if (!src.trim()) {
+        setStatus(status, 'info', root.dataset.tEmpty ?? '');
+        return;
+      }
+      let obj: unknown;
+      try {
+        obj = JSON.parse(src);
+      } catch (err) {
+        setStatus(status, 'error', err instanceof Error ? err.message : String(err));
+        return;
+      }
+      if (obj === null || typeof obj !== 'object' || Array.isArray(obj)) {
+        setStatus(status, 'error', root.dataset.tNotobj ?? '');
+        return;
+      }
+      const defs = analyze(obj, rootInput?.value?.trim() || 'Root');
+      output.value = render(defs, (langSel?.value ?? 'typescript') as Lang);
+      clearStatus(status);
+      trackUse('json-to-code', langSel?.value ?? 'typescript');
+    };
+
+    root.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.action;
+        if (mode === 'convert') convert();
+        else if (mode === 'clear') {
+          if (input) input.value = '';
+          if (output) output.value = '';
+          clearStatus(status);
+        } else if (mode === 'example' && input) {
+          input.value = JSON.stringify(
+            {
+              id: 1,
+              name: 'tom',
+              score: 95.5,
+              verified: false,
+              address: { city: '上海', zip: '200000' },
+              tags: ['admin', 'editor'],
+            },
+            null,
+            2,
+          );
+          convert();
+        }
+      });
+    });
+
+    langSel?.addEventListener('change', convert);
+
+    root.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
+      const sel = btn.dataset.copy ?? '';
+      bindCopy(btn, () => root.querySelector<HTMLTextAreaElement>(sel)?.value ?? '');
+    });
+  }
+</script>

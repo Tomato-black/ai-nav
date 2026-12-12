@@ -1,0 +1,127 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  input: t('tool.input', locale),
+  output: t('tool.output', locale),
+  copy: t('tool.copy', locale),
+  copied: t('tool.copied', locale),
+  fail: t('tool.copyFail', locale),
+  clear: t('tool.clear', locale),
+  example: t('tool.example', locale),
+  escape: locale === 'zh' ? '转义 →' : 'Escape →',
+  unescape: locale === 'zh' ? '← 反转义' : '← Unescape',
+  tableTitle: locale === 'zh' ? '常用 HTML 实体（点击复制）' : 'Common HTML entities (click to copy)',
+  entities: [
+    ['&amp;', '& (ampersand)'], ['&lt;', '< (less than)'], ['&gt;', '> (greater than)'],
+    ['&quot;', '" (double quote)'], ['&#39;', "' (single quote)"], ['&nbsp;', '(non-breaking space)'],
+    ['&copy;', '©'], ['&reg;', '®'], ['&trade;', '™'], ['&hellip;', '…'],
+    ['&larr;', '←'], ['&rarr;', '→'], ['&uarr;', '↑'], ['&darr;', '↓'],
+    ['&hearts;', '♥'], ['&check;', '✓'], ['&times;', '×'], ['&divide;', '÷'],
+  ],
+};
+---
+
+<div class="tool-wrap" data-tool="html-escape">
+  <div class="tool-bar">
+    <button type="button" class="btn btn-sm" data-action="escape">{L.escape}</button>
+    <button type="button" class="btn btn-sm" data-action="unescape">{L.unescape}</button>
+    <span class="spacer"></span>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="example">{L.example}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="clear">{L.clear}</button>
+  </div>
+
+  <div class="tool-io">
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="he-in">{L.input}</label>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy="#he-in" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="he-in" class="tool-area" spellcheck="false" placeholder='<a href="?a=1&b=2">AI</a>'></textarea>
+    </div>
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="he-out">{L.output}</label>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy="#he-out" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="he-out" class="tool-area" spellcheck="false" readonly></textarea>
+    </div>
+  </div>
+
+  <div style="margin-top: 20px; max-width: 920px;">
+    <h3 style="font-size: 0.9375rem; font-weight: 650; margin-bottom: 10px;">{L.tableTitle}</h3>
+    <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+      {L.entities.map(([code, desc]) => (
+        <button type="button" class="filter-chip" data-entity={code} style="font-family: var(--font-mono);">
+          {code} <span style="color: var(--text-faint); margin-left: 4px;">{desc}</span>
+        </button>
+      ))}
+    </div>
+    <p class="tool-status" data-status hidden style="margin-top: 12px; border: 1px solid var(--line); border-radius: var(--r-card);"></p>
+  </div>
+</div>
+
+<script>
+  import { bindCopy, clearStatus, setStatus, trackUse } from '../../lib/tool-ui';
+  import { copyText } from '../../lib/dom';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="html-escape"]');
+  if (root) {
+    const input = root.querySelector<HTMLTextAreaElement>('#he-in');
+    const output = root.querySelector<HTMLTextAreaElement>('#he-out');
+    const status = root.querySelector<HTMLElement>('[data-status]');
+
+    const escape = (s: string): string =>
+      s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+    const unescape = (s: string): string => {
+      const ta = document.createElement('textarea');
+      ta.innerHTML = s;
+      return ta.value;
+    };
+
+    root.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.action;
+        if (mode === 'escape' && input && output) {
+          output.value = escape(input.value);
+          trackUse('html-escape', 'escape');
+        } else if (mode === 'unescape' && input && output) {
+          output.value = unescape(input.value);
+          trackUse('html-escape', 'unescape');
+        } else if (mode === 'clear') {
+          if (input) input.value = '';
+          if (output) output.value = '';
+        } else if (mode === 'example' && input && output) {
+          input.value = '<div class="card">AI & "ML" <em>tools</em></div>';
+          output.value = escape(input.value);
+        }
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
+      const sel = btn.dataset.copy ?? '';
+      bindCopy(btn, () => root.querySelector<HTMLTextAreaElement>(sel)?.value ?? '');
+    });
+
+    // 实体点击复制
+    root.querySelectorAll<HTMLButtonElement>('[data-entity]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        void copyText(btn.dataset.entity ?? '').then((ok) => {
+          if (status) {
+            setStatus(status, ok ? 'ok' : 'error', ok ? `已复制 ${btn.dataset.entity}` : '复制失败');
+            window.setTimeout(() => clearStatus(status), 1500);
+          }
+        });
+      });
+    });
+  }
+</script>

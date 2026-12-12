@@ -1,0 +1,126 @@
+---
+import { t } from '../../i18n/ui';
+import type { Locale } from '../../i18n/ui';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+
+const L = {
+  input: t('tool.input', locale),
+  copy: t('tool.copy', locale),
+  copied: t('tool.copied', locale),
+  fail: t('tool.copyFail', locale),
+  clear: t('tool.clear', locale),
+  example: t('tool.example', locale),
+  results: locale === 'zh' ? '转换结果' : 'Results',
+  styles: [
+    { key: 'upper', label: 'UPPER CASE' },
+    { key: 'lower', label: 'lower case' },
+    { key: 'capital', label: 'Capitalized Case' },
+    { key: 'pascal', label: 'PascalCase' },
+    { key: 'camel', label: 'camelCase' },
+    { key: 'snake', label: 'snake_case' },
+    { key: 'kebab', label: 'kebab-case' },
+  ],
+};
+---
+
+<div class="tool-wrap" data-tool="case-convert">
+  <div class="tool-bar">
+    <span class="field" style="color: var(--text-faint);">{locale === 'zh' ? '输入即转换' : 'Converted as you type'}</span>
+    <span class="spacer"></span>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="example">{L.example}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="clear">{L.clear}</button>
+  </div>
+
+  <div class="tool-io single">
+    <div class="tool-pane">
+      <div class="tool-pane-head">
+        <label for="cc-in">{L.input}</label>
+        <div class="tool-pane-actions">
+          <button type="button" class="btn btn-sm btn-secondary" data-copy="#cc-in" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+        </div>
+      </div>
+      <textarea id="cc-in" class="tool-area" spellcheck="false" style="min-height: 120px;" placeholder={locale === 'zh' ? 'user profile card / UserProfileCard / user-profile-card' : 'user profile card / UserProfileCard / user-profile-card'}></textarea>
+    </div>
+  </div>
+
+  <div class="tool-results" style="margin-top: 14px;">
+    {L.styles.map((s) => (
+      <div class="result-row">
+        <span class="result-label" style="width: 118px;">{s.label}</span>
+        <span class="result-value" data-case={s.key}></span>
+        <button type="button" class="btn btn-sm btn-secondary" data-copy-case={s.key} data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
+      </div>
+    ))}
+  </div>
+</div>
+
+<script>
+  import { bindCopy, trackUse } from '../../lib/tool-ui';
+
+  const root = document.querySelector<HTMLElement>('[data-tool="case-convert"]');
+  if (root) {
+    const input = root.querySelector<HTMLTextAreaElement>('#cc-in');
+    const cells = new Map<string, HTMLElement>();
+    root.querySelectorAll<HTMLElement>('[data-case]').forEach((el) => cells.set(el.dataset.case ?? '', el));
+
+    const words = (s: string): string[] =>
+      s
+        .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+        .replace(/[_\-–—\s]+/g, ' ')
+        .trim()
+        .split(' ')
+        .filter(Boolean)
+        .map((w) => w.toLowerCase());
+
+    const convert = (text: string, key: string): string => {
+      return text
+        .split('\n')
+        .map((line) => {
+          if (!line.trim()) return line;
+          const w = words(line);
+          const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
+          switch (key) {
+            case 'upper': return line.toUpperCase();
+            case 'lower': return line.toLowerCase();
+            case 'capital': return w.map(cap).join(' ');
+            case 'pascal': return w.map(cap).join('');
+            case 'camel': return w[0] + w.slice(1).map(cap).join('');
+            case 'snake': return w.join('_');
+            case 'kebab': return w.join('-');
+            default: return line;
+          }
+        })
+        .join('\n');
+    };
+
+    const render = () => {
+      const text = input?.value ?? '';
+      for (const [key, el] of cells) el.textContent = convert(text, key);
+    };
+
+    input?.addEventListener('input', () => {
+      render();
+      if (input.value.trim()) trackUse('case-convert', 'convert');
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!input) return;
+        input.value = btn.dataset.action === 'example' ? 'user profile card\nAI toolbox v2\nHTTP status code' : '';
+        render();
+      });
+    });
+
+    root.querySelectorAll<HTMLButtonElement>('[data-copy-case]').forEach((btn) => {
+      const key = btn.dataset.copyCase ?? '';
+      bindCopy(btn, () => cells.get(key)?.textContent ?? '');
+    });
+    root.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
+      bindCopy(btn, () => input?.value ?? '');
+    });
+
+    render();
+  }
+</script>
