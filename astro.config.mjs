@@ -2,7 +2,6 @@
 import { defineConfig } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
 
-import svelte from '@astrojs/svelte';
 
 // ┌────────────────────────────────────────────────────────────────┐
 // │ 部署单点配置：换仓库名/账号/自定义域名只改这里                    │
@@ -29,5 +28,5 @@ export default defineConfig({
       locales: { zh: 'zh-CN', en: 'en' },
     },
     filter: (page) => !page.includes('/404'),
-  }), svelte()],
+  })],
 });

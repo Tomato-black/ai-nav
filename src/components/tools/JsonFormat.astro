@@ -12,25 +12,14 @@ const L = {
   clear: t('tool.clear', locale),
   example: t('tool.example', locale),
   format: locale === 'zh' ? '格式化' : 'Format',
+  minify: locale === 'zh' ? '压缩' : 'Minify',
   indent: locale === 'zh' ? '缩进' : 'Indent',
   spaces: (n: number) => (locale === 'zh' ? `${n} 空格` : `${n} spaces`),
-  paste: locale === 'zh' ? '把 JSON 粘贴进下面的编辑器，实时校验' : 'Paste JSON into the editor — validated live',
   errpos: locale === 'zh' ? '第 {line} 行 第 {column} 列' : 'line {line}, column {column}',
-  editorHint: locale === 'zh'
-    ? '编辑器支持：折叠节点、搜索、排序、右键复制路径、直接编辑；大 JSON 虚拟滚动'
-    : 'Folding, search, sort, right-click copy path, inline editing, and virtual scrolling for large JSON',
+  hint: locale === 'zh'
+    ? 'VS Code 同款编辑器：折叠槽收缩内容、小地图导航大文件、错误行内标红'
+    : 'Powered by the VS Code editor: fold gutter, minimap for large files, inline errors',
 };
-
-const DEMO = `{
-  "name": "AI Toolbox",
-  "categories": ["chat", "image", "coding"],
-  "sites": 94,
-  "tools": 35,
-  "address": { "city": "上海", "zip": "200000" },
-  "tags": { "zh": "工具导航", "en": "toolbox" },
-  "featured": true,
-  "closed": null
-}`;
 ---
 
 <div
@@ -40,6 +29,7 @@ const DEMO = `{
 >
   <div class="tool-bar">
     <button type="button" class="btn btn-sm" data-action="format">{L.format}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="minify">{L.minify}</button>
     <button type="button" class="btn btn-sm btn-secondary" data-action="example">{L.example}</button>
     <button type="button" class="btn btn-sm btn-secondary" data-action="clear">{L.clear}</button>
     <span class="spacer"></span>
@@ -56,19 +46,21 @@ const DEMO = `{
 
   <p class="tool-status" data-status data-kind="info" hidden></p>
 
-  <div class="tool-pane" style="overflow: hidden;">
-    <div class="jse-wrap" data-jse-wrap aria-label="JSON editor"></div>
-  </div>
+  <div class="monaco-wrap" data-monaco-wrap aria-label="JSON editor"></div>
 </div>
 
 <style>
-  .jse-wrap {
+  .monaco-wrap {
     height: 600px;
-    font-size: 0.8125rem;
+    border: 1px solid var(--line);
+    border-radius: var(--r-card);
+    overflow: hidden;
+    background: var(--bg-inset);
+    box-shadow: var(--shadow-card);
   }
 
   @media (max-width: 800px) {
-    .jse-wrap {
+    .monaco-wrap {
       height: 440px;
     }
   }
@@ -79,109 +71,16 @@ const DEMO = `{
     border-radius: var(--r-card);
     padding: 8px 12px;
   }
-
-  /* 主题桥接：编辑器变量 → 站点色板（浅色） */
-  .jse-wrap {
-    --jse-background-color: var(--bg-inset);
-    --jse-color: var(--text);
-    --jse-key-color: var(--text);
-    --jse-value-color: var(--text-soft);
-    --jse-string-value-color: var(--accent);
-    --jse-number-value-color: var(--amber);
-    --jse-boolean-value-color: var(--text);
-    --jse-null-value-color: var(--text-faint);
-    --jse-main-border: var(--line);
-    --jse-border-color: var(--line);
-    --jse-panel-background: var(--bg-card);
-    --jse-panel-border: var(--line);
-    --jse-tooltip-background: var(--bg-card);
-    --jse-selection-background-color: var(--accent-soft);
-    --jse-contents-background: var(--bg-inset);
-    --jse-flat-button-color: var(--text-soft);
-    --jse-flat-button-background: transparent;
-    --jse-flat-button-background-highlight: var(--bg-inset);
-    --jse-active-line-background-color: color-mix(in srgb, var(--accent) 7%, transparent);
-    --jse-hover-background-color: var(--bg-card);
-    --jse-tag-background: var(--bg-inset);
-    --jse-tag-color: var(--text-faint);
-    --jse-a-color: var(--accent);
-    --jse-a-color-highlight: var(--accent-hover);
-    --jse-context-menu-background: var(--bg-card);
-    --jse-context-menu-color: var(--text-soft);
-    --jse-context-menu-border: var(--line);
-    --jse-context-menu-separator-color: var(--line-soft);
-    --jse-context-menu-background-highlight: var(--accent-soft);
-    --jse-context-menu-color-highlight: var(--accent);
-    --jse-error-background: var(--danger-soft);
-    --jse-error-color: var(--danger);
-    --jse-font-family: var(--font-sans);
-    --jse-font-family-mono: var(--font-mono);
-    --jse-font-size: 0.8125rem;
-    --jse-font-size-mono: 0.8125rem;
-    --jse-font-size-main-menu: 0.8125rem;
-  }
-
-  /* 深色：官方暗色打底 + 站点色板对齐 */
-  :global([data-theme='dark']) .jse-wrap.jse-theme-dark {
-    --jse-background-color: #0a1013;
-    --jse-color: #e3ebec;
-    --jse-key-color: #e3ebec;
-    --jse-value-color: #98aeb2;
-    --jse-string-value-color: var(--accent);
-    --jse-number-value-color: var(--amber);
-    --jse-null-value-color: #6c8388;
-    --jse-main-border: var(--line);
-    --jse-border-color: var(--line);
-    --jse-panel-background: #121d21;
-    --jse-panel-border: var(--line);
-    --jse-tooltip-background: #121d21;
-    --jse-selection-background-color: #14312d;
-    --jse-contents-background: #0a1013;
-    --jse-flat-button-color: #98aeb2;
-    --jse-flat-button-background: transparent;
-    --jse-flat-button-background-highlight: #1a262b;
-    --jse-active-line-background-color: rgba(62, 198, 180, 0.06);
-    --jse-hover-background-color: #121d21;
-    --jse-tag-background: #1a262b;
-    --jse-tag-color: #6c8388;
-    --jse-a-color: var(--accent);
-    --jse-a-color-highlight: var(--accent-hover);
-    --jse-context-menu-background: #121d21;
-    --jse-context-menu-color: #98aeb2;
-    --jse-context-menu-border: var(--line);
-    --jse-context-menu-separator-color: var(--line-soft);
-    --jse-context-menu-background-highlight: #14312d;
-    --jse-context-menu-color-highlight: var(--accent);
-  }
-
-  /* 菜单栏收紧：与工具站密度一致 */
-  .jse-wrap :global(.jse-menu) {
-    padding-block: 3px;
-    min-height: 38px;
-  }
-
-  .jse-wrap :global(.jse-menu .jse-group) {
-    border-color: var(--line-soft);
-  }
-
-  .jse-wrap :global(.jse-button) {
-    border-radius: 6px;
-    padding: 3px 7px;
-  }
-
-  .jse-wrap :global(.jse-contents) {
-    padding-block: 8px;
-  }
 </style>
 
 <script>
-  import { JSONEditor } from 'svelte-jsoneditor';
-  import { mount } from 'svelte';
-  // 注：包未发布 jse-theme-default.css（浅色样式内嵌组件），只有暗色需要显式引入
-  import 'svelte-jsoneditor/themes/jse-theme-dark.css';
-  import { clearStatus, locateJsonError, setStatus, trackUse } from '../../lib/tool-ui';
+  // monaco 0.58 的 exports 映射：子路径不带 esm/vs 前缀
+  import * as monaco from 'monaco-editor/editor/editor.api.js';
+  import 'monaco-editor/language/json/monaco.contribution.js';
+  import jsonWorker from 'monaco-editor/language/json/json.worker.js?worker';
+  import editorWorker from 'monaco-editor/editor/editor.worker.js?worker';
+  import { clearStatus, setStatus, trackUse } from '../../lib/tool-ui';
   import { copyText } from '../../lib/dom';
-  import { parse as parseJsonMap } from 'json-source-map';
 
   const DEMO = `{
   "name": "AI Toolbox",
@@ -198,152 +97,163 @@ const DEMO = `{
   if (root) {
     const status = root.querySelector<HTMLElement>('[data-status]');
     const indentSel = root.querySelector<HTMLSelectElement>('[data-indent]');
-    const wrap = root.querySelector<HTMLElement>('[data-jse-wrap]');
+    const wrap = root.querySelector<HTMLElement>('[data-monaco-wrap]');
 
-    type Content = { json?: unknown; text?: string };
-    type EditorInstance = {
-      set: (content: Content) => void;
-      get: () => Content;
-      updateProps: (props: Record<string, unknown>) => void;
-      focus: () => void;
+    /* ---------- Worker 环境 ---------- */
+    window.MonacoEnvironment = {
+      getWorker(_workerId: string, label: string): Worker {
+        return label === 'json' ? new jsonWorker() : new editorWorker();
+      },
     };
 
-    interface ParseError {
-      line?: number;
-      column?: number;
-      message?: string;
-    }
-    type ContentErrors =
-      | { parseError: ParseError; isRepairable?: boolean }
-      | { validationErrors: ParseError[] }
-      | undefined;
+    /* ---------- 站点配色主题 ---------- */
+    monaco.editor.defineTheme('ainav-light', {
+      base: 'vs',
+      inherit: true,
+      rules: [
+        { token: 'string.key.json', foreground: '1B282B' },
+        { token: 'string.value.json', foreground: '0C7A6F' },
+        { token: 'number', foreground: '9A6A10' },
+        { token: 'keyword', foreground: '4E666B' },
+        { token: 'delimiter', foreground: '52686C' },
+      ],
+      colors: {
+        'editor.background': '#ECF1F1',
+        'editorGutter.background': '#ECF1F1',
+        'editorLineNumber.foreground': '#96ACB0',
+        'editorLineNumber.activeForeground': '#4E666B',
+        'editor.lineHighlightBackground': '#E0EFEA',
+        'editor.selectionBackground': '#C7E6E0',
+        'minimap.background': '#ECF1F1',
+        'editorWidget.background': '#FFFFFF',
+        'editorHoverWidget.background': '#FFFFFF',
+        'editorHoverWidget.border': '#D8E2E2',
+      },
+    });
+    monaco.editor.defineTheme('ainav-dark', {
+      base: 'vs-dark',
+      inherit: true,
+      rules: [
+        { token: 'string.key.json', foreground: 'E3EBEC' },
+        { token: 'string.value.json', foreground: '3EC6B4' },
+        { token: 'number', foreground: 'E0A93E' },
+        { token: 'keyword', foreground: '98AEB2' },
+        { token: 'delimiter', foreground: '7A9499' },
+      ],
+      colors: {
+        'editor.background': '#0A1013',
+        'editorGutter.background': '#0A1013',
+        'editorLineNumber.foreground': '#4E6469',
+        'editorLineNumber.activeForeground': '#98AEB2',
+        'editor.lineHighlightBackground': '#101C20',
+        'editor.selectionBackground': '#1D4A42',
+        'minimap.background': '#0C1417',
+        'editorWidget.background': '#121D21',
+        'editorHoverWidget.background': '#121D21',
+        'editorHoverWidget.border': '#223238',
+      },
+    });
 
-    const indentValue = (): number | string =>
-      indentSel?.value === 'tab' ? '\t' : Number(indentSel?.value ?? 2);
+    const themeName = (): string =>
+      document.documentElement.dataset.theme === 'dark' ? 'ainav-dark' : 'ainav-light';
 
-    /** 实时校验：onChange 的 contentErrors 携带行列号 */
-    const onChange = (content: Content, _prev: Content, changeStatus: { contentErrors: ContentErrors }): void => {
-      if (!status) return;
-      const errs = changeStatus?.contentErrors;
-      if (!errs) {
-        clearStatus(status);
-        return;
-      }
-      const first: ParseError | undefined =
-        'parseError' in errs ? errs.parseError : errs.validationErrors?.[0];
-      if (!first) {
-        clearStatus(status);
-        return;
-      }
-      const raw = first.message ?? 'Invalid JSON';
-      // 编辑器未给行列号时（新版 V8 报错不带 position），用 json-source-map 重新定位
-      let line = first.line;
-      let column = first.column;
-      if ((line === undefined || column === undefined) && typeof content.text === 'string' && content.text.trim()) {
-        try {
-          parseJsonMap(content.text);
-        } catch (mapErr) {
-          const loc = locateJsonError(String((mapErr as Error).message ?? ''), content.text);
-          if (loc) {
-            line = loc.line;
-            column = loc.col;
-          }
-        }
-      }
-      const pos =
-        line !== undefined && column !== undefined
-          ? (root.dataset.tErrpos ?? '')
-              .replace('{line}', String(line))
-              .replace('{column}', String(column))
-          : '';
-      setStatus(status, 'error', pos ? `${raw} — ${pos}` : raw);
-    };
+    const editor = monaco.editor.create(wrap!, {
+      value: '',
+      language: 'json',
+      theme: themeName(),
+      automaticLayout: true,
+      fontFamily: 'ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, "Liberation Mono", monospace',
+      fontSize: 13,
+      lineHeight: 21,
+      minimap: { enabled: true },
+      wordWrap: 'on',
+      folding: true,
+      bracketPairColorization: { enabled: true },
+      guides: { bracketPairs: true, indentation: true },
+      scrollBeyondLastLine: false,
+      smoothScrolling: true,
+      renderLineHighlight: 'all',
+      padding: { top: 10, bottom: 10 },
+      tabSize: 2,
+      insertSpaces: true,
+    });
 
-    // 深浅色同步：官方暗色变量作用在 .jse-theme-dark 上
-    const syncTheme = (): void => {
-      if (wrap) wrap.classList.toggle('jse-theme-dark', document.documentElement.dataset.theme === 'dark');
-    };
-    syncTheme();
-    new MutationObserver(syncTheme).observe(document.documentElement, {
+    /* 深浅色同步 */
+    new MutationObserver(() => monaco.editor.setTheme(themeName())).observe(document.documentElement, {
       attributes: true,
       attributeFilter: ['data-theme'],
     });
 
-    const editorProps: Record<string, unknown> = {
-      content: { text: '' },
-      mode: 'text', // 起始即文本模式：粘贴进来就是输入
-      mainMenuBar: true,
-      navigationBar: false,
-      statusBar: false,
-      indentation: 2,
-      escapeControlCharacters: true,
-      onChange,
+    // 供调试 / 高级用户脚本化使用
+    (window as unknown as { __jsonEditor?: monaco.editor.IStandaloneCodeEditor }).__jsonEditor = editor;
+
+    /* ---------- 校验错误 → 双语状态行 ---------- */
+    const model = editor.getModel()!;
+    monaco.editor.onDidChangeMarkers((uris) => {
+      if (!uris.some((u) => u.toString() === model.uri.toString())) return;
+      const markers = monaco.editor.getModelMarkers({ resource: model.uri });
+      if (!status) return;
+      if (markers.length === 0) {
+        clearStatus(status);
+        return;
+      }
+      const m = markers[0];
+      const pos = (root.dataset.tErrpos ?? '')
+        .replace('{line}', String(m.startLineNumber))
+        .replace('{column}', String(m.startColumn));
+      setStatus(status, 'error', pos ? `${m.message} — ${pos}` : m.message);
+    });
+
+    /* ---------- 按钮行为 ---------- */
+    const format = async (): Promise<void> => {
+      await editor.getAction('editor.action.formatDocument')?.run();
+      trackUse('json-formatter', 'format');
     };
 
-    const editor = wrap
-      ? ((mount(JSONEditor as never, { target: wrap, props: editorProps }) as unknown) as EditorInstance)
-      : null;
-
-    /* 格式化：取内容 → 规范化缩进 → 写回文本模式 */
-    const format = (): void => {
-      if (!editor) return;
-      let obj: unknown;
-      const content = editor.get();
+    const minify = (): void => {
       try {
-        if (content.json !== undefined) {
-          obj = content.json;
-        } else {
-          const text = content.text ?? '';
-          if (!text.trim()) {
-            if (status) setStatus(status, 'info', '请先输入 JSON 内容');
-            return;
-          }
-          obj = JSON.parse(text);
-        }
-        editor.set({ text: JSON.stringify(obj, null, indentValue()) });
-        editor.updateProps({ mode: 'text' });
+        const obj: unknown = JSON.parse(editor.getValue());
+        editor.setValue(JSON.stringify(obj));
         clearStatus(status);
-        trackUse('json-formatter', 'format');
+        trackUse('json-formatter', 'minify');
       } catch {
-        // 解析失败：编辑器自身的校验回调会给出行列号
-        editor.focus();
+        editor.getAction('editor.action.formatDocument')?.run();
       }
     };
 
     root.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const mode = btn.dataset.action;
-        if (mode === 'format') format();
-        else if (mode === 'example' && editor) {
-          editor.set({ text: DEMO });
-          format();
-          trackUse('json-formatter', 'example');
-        } else if (mode === 'clear' && editor) {
-          editor.set({ text: '' });
+        if (mode === 'format') void format();
+        else if (mode === 'minify') minify();
+        else if (mode === 'example') {
+          editor.setValue(DEMO);
+          void format();
+        } else if (mode === 'clear') {
+          editor.setValue('');
           clearStatus(status);
           editor.focus();
         }
       });
     });
 
-    // 复制：优先树模式的 json（带缩进），否则原文本
+    indentSel?.addEventListener('change', () => {
+      const tab = indentSel.value === 'tab';
+      model.updateOptions({
+        tabSize: tab ? 4 : Number(indentSel.value),
+        insertSpaces: !tab,
+      });
+    });
+
     const copyBtn = root.querySelector<HTMLButtonElement>('[data-copy-json]');
     copyBtn?.addEventListener('click', () => {
-      if (!editor) return;
-      let text = '';
-      const content = editor.get();
-      if (content.json !== undefined) {
-        text = JSON.stringify(content.json, null, indentValue());
-      } else {
-        text = content.text ?? '';
-      }
-      void copyText(text).then((ok) => {
+      void copyText(editor.getValue()).then((ok) => {
         const label = copyBtn.textContent ?? '';
         copyBtn.textContent = ok ? (copyBtn.dataset.copied ?? '✓') : (copyBtn.dataset.fail ?? '✗');
         window.setTimeout(() => (copyBtn.textContent = label), 1600);
       });
     });
 
-    // 输入框已移除：Ctrl+Enter 全局主按钮指向"格式化"，无需额外绑定
+    editor.focus();
   }
 </script>
