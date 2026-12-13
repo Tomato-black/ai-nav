@@ -186,6 +186,8 @@ const L = {
       padding: { top: 10, bottom: 10 },
       tabSize: 2,
       insertSpaces: true,
+      // 中文站必备：关掉「ambiguous unicode」横幅（CJK 会持续误报）
+      unicodeHighlight: { ambiguousCharacters: false },
     });
 
     /* 深浅色同步 */
