@@ -41,7 +41,7 @@ const L = {
           <button type="button" class="btn btn-sm btn-secondary" data-copy="#i64-url" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
         </div>
       </div>
-      <textarea id="i64-url" class="tool-area" readonly style="min-height: 130px; font-size: 0.75rem;" placeholder="data:image/png;base64,..."></textarea>
+      <textarea id="i64-url" class="tool-area follow" readonly style="font-size: 0.75rem;" placeholder="data:image/png;base64,..."></textarea>
     </div>
     <div class="tool-pane">
       <div class="tool-pane-head">
@@ -50,7 +50,7 @@ const L = {
           <button type="button" class="btn btn-sm btn-secondary" data-copy="#i64-raw" data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
         </div>
       </div>
-      <textarea id="i64-raw" class="tool-area" readonly style="min-height: 130px; font-size: 0.75rem;"></textarea>
+      <textarea id="i64-raw" class="tool-area follow" readonly style="font-size: 0.75rem;"></textarea>
     </div>
   </div>
   <p class="search-hint" style="text-align: left; margin-top: 10px;">🖼 {L.note}</p>

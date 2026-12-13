@@ -147,9 +147,13 @@
   flex-wrap: wrap;
 }
 
+/* 工作区高度标准（对齐 JSON 编辑器）：
+   - 默认：主工作面吃满视口剩余高度
+   - .follow：下方有结果/统计面板跟随时约 42vh，保证结果同屏
+   - 移动端：双栏堆叠，每栏约 38vh */
 .tool-area {
   width: 100%;
-  min-height: 240px;
+  min-height: clamp(320px, calc(100dvh - 250px), 1100px);
   padding: 12px;
   border: 0;
   outline: none;
@@ -158,6 +162,16 @@
   font-size: 0.8125rem;
   line-height: 1.65;
   resize: vertical;
+}
+
+.tool-area.follow {
+  min-height: clamp(220px, 42vh, 560px);
+}
+
+@media (max-width: 800px) {
+  .tool-area {
+    min-height: 38vh;
+  }
 }
 
 .tool-area::placeholder {
@@ -398,7 +412,8 @@
   line-height: 1.7;
   white-space: pre-wrap;
   word-break: break-all;
-  max-height: 340px;
+  flex: 1;
+  min-height: 0;
   overflow: auto;
 }
 
