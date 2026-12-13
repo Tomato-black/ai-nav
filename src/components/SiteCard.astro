@@ -7,16 +7,18 @@ import type { NavSite } from '../data/ai-nav';
 interface Props {
   site: NavSite;
   locale: Locale;
+  /** 所属分类 ID（nav_click 事件用） */
+  category?: string;
 }
 
-const { site: s, locale } = Astro.props;
+const { site: s, locale, category } = Astro.props;
 // 构建期写入搜索索引，运行时零成本
 const searchIndex = [s.name, s.id, s.desc[locale], ...s.tags.map((tg) => tg[locale])]
   .join(' ')
   .toLowerCase();
 ---
 
-<article class="site-card" data-search={searchIndex} data-site-id={s.id}>
+<article class="site-card" data-search={searchIndex} data-site-id={s.id} data-site-cat={category ?? ''}>
   <a class="site-link" href={s.url} target="_blank" rel="noopener noreferrer">
     <span class="site-head">
       <span class="site-letter" aria-hidden="true">{s.name.slice(0, 1).toUpperCase()}</span>

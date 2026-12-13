@@ -87,9 +87,23 @@ const base = BASE;
     <Footer locale={locale} />
     <script>
       import { bindFavoriteButtons } from '../lib/favorites';
+      import { trackEvent } from '../lib/analytics';
 
       // 收藏星标：全站统一绑定（首页 / 导航 / 工具页的卡片）
       bindFavoriteButtons(document.body);
+
+      // 导航站点点击埋点：nav_click {site, category}（链接新标签打开，事件可靠送达）
+      document.addEventListener('click', (e) => {
+        const link = (e.target as HTMLElement | null)?.closest?.('a.site-link');
+        if (!link) return;
+        const card = link.closest<HTMLElement>('[data-site-id]');
+        if (card) {
+          trackEvent('nav_click', {
+            site: card.dataset.siteId ?? '',
+            category: card.dataset.siteCat ?? '',
+          });
+        }
+      });
 
       // "/" 聚焦页面上的搜索框（不在输入状态下时）
       document.addEventListener('keydown', (e) => {

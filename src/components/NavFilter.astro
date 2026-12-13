@@ -58,6 +58,7 @@ const { locale, categories } = Astro.props;
 
 <script>
   import { getFavorites } from '../lib/favorites';
+  import { trackEvent } from '../lib/analytics';
 
   const root = document.querySelector<HTMLElement>('[data-nav-filter]');
   if (root) {
@@ -126,10 +127,16 @@ const { locale, categories } = Astro.props;
 
     if (qInput) {
       let debounce = 0;
+      let lastTracked = '';
       const schedule = () => {
         window.clearTimeout(debounce);
         debounce = window.setTimeout(() => {
           const q = qInput.value.trim();
+          // 搜索词上报（≥2 字符且变化时，GA4 search 推荐事件）
+          if (q.length >= 2 && q !== lastTracked) {
+            lastTracked = q;
+            trackEvent('search', { search_term: q });
+          }
           // 不产生历史噪音
           window.history.replaceState(null, '', q ? `?q=${encodeURIComponent(q)}` : window.location.pathname);
           apply();

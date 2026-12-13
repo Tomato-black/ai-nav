@@ -47,7 +47,7 @@ const jsonLd = {
         <p class="category-desc">{cat.desc[locale]}</p>
         <div class="grid-cards">
           {cat.sites.map((s) => (
-            <SiteCard site={s} locale={locale} />
+            <SiteCard site={s} locale={locale} category={cat.id} />
           ))}
         </div>
       </section>
