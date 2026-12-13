@@ -4,10 +4,11 @@
  * - GTM（GTM-WD74NT8C）：页面浏览、滚动、出站点击等由容器内 GA4 标签上报
  * - GA4 直发：完整 gtag('config') 标准接入（数据流 G-J6BEEXYYNC），
  *   page_view + 增强型衡量 + 自定义事件（search/tool_use/nav_click）全部由它接管
+ * - 百度统计（hm.js）：国内流量补充（GA4 域名在国内网络不可达），PV/UV + 自定义事件
  * - dev 不加载任何统计；npm run preview 是生产构建，会真实上报
  * BaseLayout 中 head / body 各引入一次。
  */
-import { SITE, ga4Enabled } from '../config';
+import { SITE, ga4Enabled, baiduEnabled } from '../config';
 
 interface Props {
   place?: 'head' | 'body';
@@ -17,6 +18,7 @@ const { place = 'head' } = Astro.props;
 const gtm = SITE.gtmId;
 const gtmEnabled = import.meta.env.PROD && /^GTM-[A-Z0-9]+$/.test(gtm) && gtm !== 'GTM-XXXXXXX';
 const gaEnabled = import.meta.env.PROD && ga4Enabled(SITE.ga4Id);
+const baiduOn = import.meta.env.PROD && baiduEnabled(SITE.baiduTjId);
 ---
 
 {place === 'head' && gtmEnabled && (
@@ -43,6 +45,19 @@ const gaEnabled = import.meta.env.PROD && ga4Enabled(SITE.ga4Id);
       gtag('config', ga4Id);
     </script>
   </>
+)}
+
+{place === 'head' && baiduOn && (
+  <script is:inline define:vars={{ hmId: SITE.baiduTjId }}>
+    // 百度统计官方异步片段：PV/UV 自动上报；自定义事件见 lib/analytics.ts 的 _hmt 队列
+    window._hmt = window._hmt || [];
+    (function () {
+      const hm = document.createElement('script');
+      hm.src = 'https://hm.baidu.com/hm.js?' + hmId;
+      const s = document.getElementsByTagName('script')[0];
+      s.parentNode.insertBefore(hm, s);
+    })();
+  </script>
 )}
 
 {place === 'body' && gtmEnabled && (

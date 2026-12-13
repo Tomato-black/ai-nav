@@ -24,6 +24,7 @@ npm run check     # astro check 类型检查
 | 改什么 | 在哪里 |
 | --- | --- |
 | GA4 Measurement ID | `src/config.ts` 的 `ga4Id`（把 `G-XXXXXXXXXX` 换成真实 ID 即启用；保持占位符则整站不加载任何统计脚本） |
+| 百度统计代码 | `src/config.ts` 的 `baiduTjId`（tongji.baidu.com 后台「获取代码」里的 32 位字符串；留空 = 禁用）。国内流量补充，与 GA4 双跑互不影响 |
 | 站名 | `src/config.ts` 的 `name` |
 | 仓库名 / 账号 | `astro.config.mjs` 顶部 `GITHUB_USER` / `REPO_NAME`（影响 `site` + `base`） |
 | 自定义域名 | `astro.config.mjs`：`site` 改为 `https://你的域名`、`base` 改为 `'/'`；并在 `public/` 放 `CNAME` 文件（含域名）。接自定义域名后 `llms.txt` / `robots.txt` 回到域名根，GEO 收益最大化 |
