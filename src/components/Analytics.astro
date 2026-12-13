@@ -2,9 +2,8 @@
 /**
  * 统计接入：Google Tag Manager（页面流量 + 增强型衡量）+ GA4 事件直发。
  * - GTM（GTM-WD74NT8C）：页面浏览、滚动、出站点击等由容器内 GA4 标签上报
- * - GA4 事件直发：仅加载 gtag.js（不调用 config → 不产生 page_view、不重复
- *   增强型衡量），通过 send_to 把自定义事件（search/tool_use/nav_click）
- *   直发到数据流 G-NPL7ZZMEWF —— 与 GTM 互不重复计数
+ * - GA4 直发：完整 gtag('config') 标准接入（数据流 G-J6BEEXYYNC），
+ *   page_view + 增强型衡量 + 自定义事件（search/tool_use/nav_click）全部由它接管
  * - dev 不加载任何统计；npm run preview 是生产构建，会真实上报
  * BaseLayout 中 head / body 各引入一次。
  */
