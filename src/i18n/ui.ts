@@ -15,6 +15,13 @@ const UI = {
   'header.menu': { zh: '打开或关闭菜单', en: 'Toggle menu' },
   'theme.toggle': { zh: '切换深浅色主题', en: 'Toggle theme' },
   'lang.aria': { zh: '切换语言', en: 'Switch language' },
+  /* 语言智能提示条（展示目标语言的文案，见 LangHint.astro） */
+  'langhint.text': {
+    zh: '你的浏览器偏好中文，要切换到中文版吗？',
+    en: 'Your browser seems to prefer English — view this site in English?',
+  },
+  'langhint.switch': { zh: '切换到中文', en: 'Switch to English' },
+  'langhint.close': { zh: '关闭提示', en: 'Dismiss' },
 
   /* 首页 */
   'home.title': { zh: '找到好用的 AI', en: 'Find the AI that works for you' },

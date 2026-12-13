@@ -1,0 +1,154 @@
+---
+/**
+ * 语言智能提示条：首次访问检测浏览器语言（navigator.language），与当前页不一致时
+ * 在底部提示切换 —— 只提示、绝不静默跳转，保住 hreflang 与双语收录（Google 官方做法）。
+ * 行为：
+ * - 无偏好记录（localStorage 'lang-pref'）且浏览器语言 ≠ 当前页语言 → 显示
+ * - 文案用目标语言展示（中文浏览器落在英文页时显示中文提示，反之亦然）
+ * - 点「切换」跳对应语言版、点头部 EN/中文、点 × 留在当前语言 —— 三种操作都写入
+ *   'lang-pref'，之后不再打扰
+ */
+import { t, type Locale } from '../i18n/ui';
+import { altPath } from '../i18n/utils';
+
+interface Props {
+  locale: Locale;
+}
+const { locale } = Astro.props;
+// 目标语言 = 当前页的另一语言；提示文案用目标语言展示
+const target: Locale = locale === 'zh' ? 'en' : 'zh';
+const targetHref = altPath(Astro.url.pathname, target);
+---
+
+<div class="lang-hint" id="lang-hint" role="status" hidden>
+  <p class="lang-hint-text">{t('langhint.text', target)}</p>
+  <a class="btn lang-hint-go" href={targetHref} data-lang-pref={target}>{t('langhint.switch', target)}</a>
+  <button class="lang-hint-close" type="button" aria-label={t('langhint.close', target)} data-lang-pref={locale}>×</button>
+</div>
+
+<script>
+  // 独立模块：不依赖 props（打包脚本读不到），语言取自 <html lang>
+  const KEY = 'lang-pref';
+
+  function prefLocale(): 'zh' | 'en' {
+    return document.documentElement.lang.startsWith('zh') ? 'zh' : 'en';
+  }
+
+  try {
+    // 偏好记录：提示条按钮（data-lang-pref）与头部语言键（.lang-btn）统一写入
+    document.addEventListener('click', (e) => {
+      const el = (e.target as HTMLElement | null)?.closest?.('[data-lang-pref], .lang-btn');
+      if (!el) return;
+      const typed = el as HTMLElement;
+      const pref = typed.dataset.langPref ?? (typed.classList.contains('lang-btn') ? (prefLocale() === 'zh' ? 'en' : 'zh') : null);
+      if (pref) localStorage.setItem(KEY, pref);
+    });
+
+    if (!localStorage.getItem(KEY)) {
+      const pageLang = prefLocale();
+      const nav = (navigator.language || '').toLowerCase();
+      // 站点只有中英两版：浏览器偏好中文 → zh，其余（含 en/其他语种）→ en
+      const browserLang = nav.startsWith('zh') ? 'zh' : 'en';
+      if (browserLang !== pageLang) {
+        const bar = document.getElementById('lang-hint');
+        if (bar) {
+          bar.hidden = false;
+          requestAnimationFrame(() => bar.classList.add('show'));
+          bar.querySelector('.lang-hint-close')?.addEventListener('click', () => {
+            bar.classList.remove('show');
+            setTimeout(() => (bar.hidden = true), 220);
+          });
+        }
+      }
+    }
+  } catch {
+    /* localStorage 受限（隐私模式等）时不提示，不影响功能 */
+  }
+</script>
+
+<style>
+  .lang-hint {
+    position: fixed;
+    left: 50%;
+    bottom: 18px;
+    transform: translate(-50%, 10px);
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    max-width: min(92vw, 580px);
+    padding: 10px 10px 10px 16px;
+    background: var(--bg-card);
+    border: 1px solid var(--line);
+    border-radius: var(--r-card);
+    box-shadow: var(--shadow-card);
+    opacity: 0;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+  }
+
+  .lang-hint[hidden] {
+    display: none;
+  }
+
+  .lang-hint.show {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+
+  .lang-hint-text {
+    margin: 0;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: var(--text-soft);
+  }
+
+  .lang-hint-go {
+    flex: none;
+    padding: 6px 12px;
+    font-size: 0.8125rem;
+    white-space: nowrap;
+  }
+
+  .lang-hint-close {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: var(--r-ctl);
+    background: none;
+    color: var(--text-faint);
+    font-size: 1.15rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .lang-hint-close:hover {
+    color: var(--text);
+    background: var(--bg-inset);
+  }
+
+  .lang-hint-close:focus-visible,
+  .lang-hint-go:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  @media (max-width: 520px) {
+    .lang-hint {
+      left: 12px;
+      right: 12px;
+      max-width: none;
+      transform: translateY(10px);
+    }
+
+    .lang-hint.show {
+      transform: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .lang-hint {
+      transition: none;
+    }
+  }
+</style>
