@@ -2,10 +2,13 @@
 import '../../styles/tools.css';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import Breadcrumbs from '../../components/Breadcrumbs.astro';
+import ToolCard from '../../components/ToolCard.astro';
 import { t } from '../../i18n/ui';
 import { href } from '../../i18n/utils';
 import { TOOL_COMPONENTS } from '../../components/tools/index';
 import { toolPaths } from '../../lib/tool-pages';
+import { TOOLS } from '../../data/tools';
+import { TOOL_FAQS } from '../../data/faqs';
 
 export function getStaticPaths() {
   return toolPaths();
@@ -14,9 +17,10 @@ export function getStaticPaths() {
 const { tool } = Astro.props;
 const locale = 'zh' as const;
 const ToolComponent = TOOL_COMPONENTS[tool.slug];
+const faqs = TOOL_FAQS[tool.slug] ?? [];
+const related = TOOLS.filter((x) => x.category === tool.category && x.slug !== tool.slug).slice(0, 4);
 
-const jsonLd = {
-  '@context': 'https://schema.org',
+const appSchema = {
   '@type': 'WebApplication',
   name: tool.title.zh,
   description: tool.desc.zh,
@@ -27,6 +31,19 @@ const jsonLd = {
   inLanguage: 'zh-CN',
   offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
 };
+
+const faqSchema = faqs.length > 0
+  ? {
+      '@type': 'FAQPage',
+      mainEntity: faqs.map((f) => ({
+        '@type': 'Question',
+        name: f.q.zh,
+        acceptedAnswer: { '@type': 'Answer', text: f.a.zh },
+      })),
+    }
+  : null;
+
+const jsonLd = faqSchema ? [appSchema, faqSchema] : appSchema;
 ---
 
 <BaseLayout
@@ -48,6 +65,29 @@ const jsonLd = {
     <h1 class="tool-h1">{tool.title[locale]}</h1>
 
     <ToolComponent locale={locale} />
+
+    {faqs.length > 0 && (
+      <section class="tool-faq" aria-labelledby="faq-h">
+        <h2 id="faq-h">{t('tool.faqTitle', locale)}</h2>
+        {faqs.map((f) => (
+          <div class="faq-item">
+            <h3>{f.q[locale]}</h3>
+            <p>{f.a[locale]}</p>
+          </div>
+        ))}
+      </section>
+    )}
+
+    {related.length > 0 && (
+      <section class="tool-related" aria-labelledby="rel-h">
+        <h2 id="rel-h">{t('tool.related', locale)}</h2>
+        <div class="grid-cards">
+          {related.map((x) => (
+            <ToolCard tool={x} locale={locale} />
+          ))}
+        </div>
+      </section>
+    )}
 
     <details class="tool-about">
       <summary><h2>{t('tool.intro', locale)}</h2></summary>

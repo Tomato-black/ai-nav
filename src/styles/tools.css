@@ -39,6 +39,45 @@
   font-size: 0.8125rem;
 }
 
+/* FAQ（GEO 答案区）：编辑器之下，问题式标题 + 直接答案 */
+.tool-faq {
+  margin-top: 32px;
+  max-width: 72ch;
+}
+
+.tool-faq h2 {
+  font-size: 1.125rem;
+  font-weight: 650;
+  margin-bottom: 12px;
+}
+
+.tool-faq .faq-item {
+  padding: 10px 0;
+  border-top: 1px solid var(--line-soft);
+}
+
+.tool-faq .faq-item h3 {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.tool-faq .faq-item p {
+  color: var(--text-soft);
+  margin: 0;
+}
+
+/* 相关工具（内链） */
+.tool-related {
+  margin-top: 32px;
+}
+
+.tool-related h2 {
+  font-size: 1.125rem;
+  font-weight: 650;
+  margin-bottom: 12px;
+}
+
 /* 工具说明：默认收起，编辑器优先（内容仍在 DOM 供检索） */
 .tool-about {
   margin-top: 26px;

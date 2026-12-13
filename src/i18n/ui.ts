@@ -72,6 +72,8 @@ const UI = {
   'tool.swap': { zh: '交换', en: 'Swap' },
   'tool.example': { zh: '示例', en: 'Example' },
   'tool.intro': { zh: '工具说明', en: 'About this tool' },
+  'tool.faqTitle': { zh: '常见问题', en: 'Frequently asked' },
+  'tool.related': { zh: '相关工具', en: 'Related tools' },
 
   /* 收藏 */
   'fav.add': { zh: '收藏', en: 'Favorite' },

@@ -16,23 +16,33 @@ const stats = statLine(locale, NAV_CATEGORIES.length, NAV_SITE_COUNT, TOOL_COUNT
 
 const site = Astro.site ?? new URL('https://tomato-black.github.io');
 const base = BASE;
-const jsonLd = {
-  '@context': 'https://schema.org',
-  '@type': 'WebSite',
-  name: SITE.name.zh,
-  alternateName: SITE.name.en,
-  url: new URL(base, site).href,
-  description: t('home.subtitle', locale),
-  inLanguage: 'zh-CN',
-  potentialAction: {
-    '@type': 'SearchAction',
-    target: {
-      '@type': 'EntryPoint',
-      urlTemplate: new URL(`${base}nav/?q={search_term_string}`, site).href,
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: SITE.name.zh,
+    alternateName: SITE.name.en,
+    url: new URL(base, site).href,
+    description: t('home.subtitle', locale),
+    inLanguage: 'zh-CN',
+    potentialAction: {
+      '@type': 'SearchAction',
+      target: {
+        '@type': 'EntryPoint',
+        urlTemplate: new URL(`${base}nav/?q={search_term_string}`, site).href,
+      },
+      'query-input': 'required name=search_term_string',
     },
-    'query-input': 'required name=search_term_string',
   },
-};
+  {
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    name: SITE.name.zh,
+    alternateName: SITE.name.en,
+    url: new URL(base, site).href,
+    logo: new URL(`${base}favicon.svg`, site).href,
+  },
+];
 ---
 
 <BaseLayout locale={locale} description={t('home.subtitle', locale)} active="home" jsonLd={jsonLd}>
