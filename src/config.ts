@@ -12,7 +12,7 @@ export const SITE = {
   gtmId: 'GTM-WD74NT8C',
   /** 百度统计 hm.js 代码（在 tongji.baidu.com 后台「获取代码」得到的 32 位字符串）：
    *  用于国内流量（GA4 在国内网络收不到数）。留空 = 整体禁用。 */
-  baiduTjId: '',
+  baiduTjId: '79cee611e2645a61711ff9bc4d50699c',
 } as const;
 
 /** 占位符检测：格式合法且非占位符时才注入 gtag */
