@@ -1,22 +1,55 @@
 ---
 /**
- * GA4 gtag.js 接入。三重守卫：生产构建 + ID 格式合法 + 非占位符。
- * 占位符状态下不输出任何脚本，整站零上报零请求。
- * BaseLayout 引入一次即全站生效。
+ * 统计接入：Google Tag Manager（主）+ GA4 直连（可选）。
+ * - GTM：用户提供的标准代码（gtm.js + dataLayer 初始化），配好即生效；
+ *   另带官方推荐的 <body> 顶部 noscript 兜底（place="body" 渲染）
+ * - GA4 直连：占位符守卫（未配置零请求）；若 GA4 走 GTM 配置则保持占位符，
+ *   避免双重计数
+ * - dev 不加载任何统计；npm run preview 是生产构建，会真实上报
+ * BaseLayout 中 head / body 各引入一次。
  */
 import { SITE, ga4Enabled } from '../config';
 
-const enabled = import.meta.env.PROD && ga4Enabled(SITE.ga4Id);
+interface Props {
+  place?: 'head' | 'body';
+}
+const { place = 'head' } = Astro.props;
+
+const gtm = SITE.gtmId;
+const gtmEnabled = import.meta.env.PROD && /^GTM-[A-Z0-9]+$/.test(gtm) && gtm !== 'GTM-XXXXXXX';
+const gaEnabled = import.meta.env.PROD && ga4Enabled(SITE.ga4Id);
 ---
 
-{enabled && (
+{place === 'head' && gtmEnabled && (
+  <>
+    <script is:inline async src={`https://www.googletagmanager.com/gtm.js?id=${gtm}`} />
+    <script is:inline>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+    </script>
+  </>
+)}
+
+{place === 'head' && gaEnabled && (
   <>
     <script is:inline async src={`https://www.googletagmanager.com/gtag/js?id=${SITE.ga4Id}`} />
     <script is:inline define:vars={{ ga4Id: SITE.ga4Id }}>
       window.dataLayer = window.dataLayer || [];
-      function gtag() { dataLayer.push(arguments); }
+      function gtag(){dataLayer.push(arguments);}
       gtag('js', new Date());
       gtag('config', ga4Id);
     </script>
   </>
+)}
+
+{place === 'body' && gtmEnabled && (
+  <noscript>
+    <iframe
+      src={`https://www.googletagmanager.com/ns.html?id=${gtm}`}
+      height="0"
+      width="0"
+      style="display:none;visibility:hidden"
+    ></iframe>
+  </noscript>
 )}
