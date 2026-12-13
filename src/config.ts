@@ -4,9 +4,10 @@
 export const SITE = {
   /** 站名（header / footer / meta / llms.txt 均取自这里） */
   name: { zh: 'AI 工具导航', en: 'AI Toolbox' },
-  /** GA4 Measurement ID：替换为真实 ID（G- 开头）即启用统计；占位符状态下不会发出任何请求。
-   *  若 GA4 已在 Google Tag Manager 里配置，此项保持占位符即可（避免重复计数）。 */
-  ga4Id: 'G-XXXXXXXXXX',
+  /** GA4 衡量 ID（数据流 G-NPL7ZZMEWF）：用于自定义事件直发（search/tool_use/nav_click），
+   *  仅发事件不发 page_view（页面流量走 GTM），互不重复计数。
+   *  注意：占位符 G-XXXXXXXXXX = 整体禁用。 */
+  ga4Id: 'G-NPL7ZZMEWF',
   /** Google Tag Manager 容器 ID：配置即启用（生产构建生效，dev 不加载） */
   gtmId: 'GTM-WD74NT8C',
 } as const;

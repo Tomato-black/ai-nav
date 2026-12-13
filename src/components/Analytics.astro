@@ -1,10 +1,10 @@
 ---
 /**
- * 统计接入：Google Tag Manager（主）+ GA4 直连（可选）。
- * - GTM：用户提供的标准代码（gtm.js + dataLayer 初始化），配好即生效；
- *   另带官方推荐的 <body> 顶部 noscript 兜底（place="body" 渲染）
- * - GA4 直连：占位符守卫（未配置零请求）；若 GA4 走 GTM 配置则保持占位符，
- *   避免双重计数
+ * 统计接入：Google Tag Manager（页面流量 + 增强型衡量）+ GA4 事件直发。
+ * - GTM（GTM-WD74NT8C）：页面浏览、滚动、出站点击等由容器内 GA4 标签上报
+ * - GA4 事件直发：仅加载 gtag.js（不调用 config → 不产生 page_view、不重复
+ *   增强型衡量），通过 send_to 把自定义事件（search/tool_use/nav_click）
+ *   直发到数据流 G-NPL7ZZMEWF —— 与 GTM 互不重复计数
  * - dev 不加载任何统计；npm run preview 是生产构建，会真实上报
  * BaseLayout 中 head / body 各引入一次。
  */
@@ -34,11 +34,12 @@ const gaEnabled = import.meta.env.PROD && ga4Enabled(SITE.ga4Id);
 {place === 'head' && gaEnabled && (
   <>
     <script is:inline async src={`https://www.googletagmanager.com/gtag/js?id=${SITE.ga4Id}`} />
-    <script is:inline define:vars={{ ga4Id: SITE.ga4Id }}>
+    <script is:inline>
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
       gtag('js', new Date());
-      gtag('config', ga4Id);
+      // 刻意不调用 gtag('config')：只发自定义事件（send_to 路由），
+      // page_view 与增强型衡量由 GTM 容器负责，避免双计
     </script>
   </>
 )}
