@@ -33,7 +33,7 @@ const L = {
     <label class="field">
       {L.level}
       <select data-level>
-        {L.levels.map((l, i) => (
+        {L.levels.map((l) => (
           <option value={l.id} selected={l.id === 'M'}>{l.label}</option>
         ))}
       </select>

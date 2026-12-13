@@ -840,6 +840,21 @@ kbd {
   color: var(--text-soft);
 }
 
+/* 工具栏 Ctrl↵ 执行提示（脚本注入） */
+.run-hint {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  margin-left: 4px;
+  color: var(--text-faint);
+}
+
+@media (hover: none) {
+  .run-hint {
+    display: none;
+  }
+}
+
 /* ---------- 空状态 ---------- */
 .empty-state {
   padding: 48px 20px;

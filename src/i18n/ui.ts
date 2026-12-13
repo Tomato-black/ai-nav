@@ -62,6 +62,7 @@ const UI = {
   'tools.cat.ai': { zh: 'AI 工具', en: 'AI tools' },
 
   /* 工具页通用 */
+  'tool.runHint': { zh: 'Ctrl ↵ 执行', en: 'Ctrl ↵ run' },
   'tool.input': { zh: '输入', en: 'Input' },
   'tool.output': { zh: '输出', en: 'Output' },
   'tool.copy': { zh: '复制', en: 'Copy' },

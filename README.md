@@ -2,7 +2,7 @@
 
 一个纯前端的静态站点：**AI 站点导航**（10 个分类、90+ 主流站点）+ **35 个在线小工具**（JSON / 开发者 / AI 三类），中文（默认，`/`）与英文（`/en/`）双语，托管在 GitHub Pages。
 
-- 框架：[Astro](https://astro.build)（纯静态输出，交互用原生 JS，无 SPA 框架）
+- 框架：[Astro](https://astro.build)（纯静态输出，工具交互为原生 JS；JSON 编辑器用 [svelte-jsoneditor](https://github.com/josdejong/svelte-jsoneditor)）
 - 统计：GA4（占位符状态下零上报，见下文配置）
 - GEO（生成式引擎优化）：JSON-LD 结构化数据、`llms.txt`、hreflang、sitemap、语义化 HTML
 - 交互亮点：首页命令面板搜索（输入即出工具/站点，键盘直达）、卡片收藏夹（localStorage）、`/` 快捷键聚焦搜索

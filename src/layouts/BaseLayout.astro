@@ -105,6 +105,26 @@ const base = BASE;
           input.select();
         }
       });
+
+      // Ctrl/Cmd+Enter：执行工具页的主按钮（工具栏第一个实心按钮）
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey)) return;
+        const main = document.querySelector<HTMLElement>('.tool-bar .btn:not(.btn-secondary)');
+        if (main) {
+          e.preventDefault();
+          main.click();
+        }
+      });
+
+      // 工具页注入 Ctrl ↵ 提示（kbd 徽标，安静地待在工具栏末尾）
+      document.querySelectorAll('.tool-bar').forEach((bar) => {
+        if (bar.querySelector('.run-hint')) return;
+        const span = document.createElement('span');
+        span.className = 'run-hint';
+        span.setAttribute('aria-hidden', 'true');
+        span.innerHTML = '<kbd>Ctrl</kbd><kbd>↵</kbd>';
+        bar.append(span);
+      });
     </script>
   </body>
 </html>

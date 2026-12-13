@@ -7,22 +7,35 @@ const { locale } = Astro.props;
 
 const L = {
   input: t('tool.input', locale),
-  output: t('tool.output', locale),
   copy: t('tool.copy', locale),
   copied: t('tool.copied', locale),
   fail: t('tool.copyFail', locale),
   clear: t('tool.clear', locale),
   example: t('tool.example', locale),
+  tree: locale === 'zh' ? '树视图' : 'Tree view',
   format: locale === 'zh' ? '格式化' : 'Format',
   minify: locale === 'zh' ? '压缩' : 'Minify',
   validate: locale === 'zh' ? '仅校验' : 'Validate',
   indent: locale === 'zh' ? '缩进' : 'Indent',
   spaces: (n: number) => (locale === 'zh' ? `${n} 空格` : `${n} spaces`),
-  // 脚本侧消息模板
   valid: locale === 'zh' ? 'JSON 语法正确' : 'Valid JSON',
   empty: locale === 'zh' ? '请先输入 JSON 内容' : 'Paste some JSON first',
   errpos: locale === 'zh' ? '第 {line} 行 第 {col} 列' : 'line {line}, column {col}',
+  editorHint: locale === 'zh'
+    ? '右侧编辑器支持：折叠节点、搜索、排序、右键复制路径、直接编辑；大 JSON 虚拟滚动'
+    : 'The editor supports folding, search, sort, right-click copy path, inline editing, and virtual scrolling for large JSON',
 };
+
+const DEMO = `{
+  "name": "AI Toolbox",
+  "categories": ["chat", "image", "coding"],
+  "sites": 94,
+  "tools": 35,
+  "address": { "city": "上海", "zip": "200000" },
+  "tags": { "zh": "工具导航", "en": "toolbox" },
+  "featured": true,
+  "closed": null
+}`;
 ---
 
 <div
@@ -33,7 +46,8 @@ const L = {
   data-t-errpos={L.errpos}
 >
   <div class="tool-bar">
-    <button type="button" class="btn btn-sm" data-action="format">{L.format}</button>
+    <button type="button" class="btn btn-sm" data-action="tree">{L.tree}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="format">{L.format}</button>
     <button type="button" class="btn btn-sm btn-secondary" data-action="minify">{L.minify}</button>
     <button type="button" class="btn btn-sm btn-secondary" data-action="validate">{L.validate}</button>
     <span class="spacer"></span>
@@ -67,58 +81,144 @@ const L = {
       <p class="tool-status" data-status hidden></p>
     </div>
 
-    <div class="tool-pane">
+    <div class="tool-pane" style="overflow: hidden;">
       <div class="tool-pane-head">
-        <span class="pane-label">{L.output}</span>
+        <span class="pane-label">{t('tool.output', locale)}</span>
         <div class="tool-pane-actions">
-          <button
-            type="button"
-            class="btn btn-sm btn-secondary"
-            data-copy="#json-out"
-            data-copied={L.copied}
-            data-fail={L.fail}
-          >{L.copy}</button>
+          <button type="button" class="btn btn-sm btn-secondary" data-copy-json data-copied={L.copied} data-fail={L.fail}>{L.copy}</button>
         </div>
       </div>
-      <textarea id="json-out" class="tool-area" spellcheck="false" readonly></textarea>
+      <div class="jse-wrap" data-jse-wrap></div>
     </div>
   </div>
 </div>
 
+<style>
+  .jse-wrap {
+    height: 520px;
+    font-size: 0.8125rem;
+  }
+
+  @media (max-width: 800px) {
+    .jse-wrap {
+      height: 420px;
+    }
+  }
+
+  /* 主题桥接：把编辑器变量映射到站点色板 */
+  .jse-wrap :global(.jse-theme-default),
+  .jse-wrap {
+    --jse-background-color: var(--bg-inset);
+    --jse-color: var(--text);
+    --jse-key-color: var(--text);
+    --jse-value-color: var(--text-soft);
+    --jse-string-value-color: var(--accent);
+    --jse-number-value-color: var(--amber);
+    --jse-boolean-value-color: var(--text);
+    --jse-null-value-color: var(--text-faint);
+    --jse-main-border: var(--line);
+    --jse-border-color: var(--line);
+    --jse-toolbar-color: var(--text-soft);
+    --jse-toolbar-background: var(--bg-card);
+    --jse-panel-background: var(--bg-card);
+    --jse-tooltip-background: var(--bg-card);
+    --jse-selection-background-color: var(--accent-soft);
+    --jse-contents-background: var(--bg-inset);
+    --jse-flat-button-color: var(--text-soft);
+    --jse-flat-button-background-highlight: var(--bg-inset);
+    --jse-active-line-background-color: color-mix(in srgb, var(--accent) 7%, transparent);
+  }
+
+  /* 深色主题走官方暗色变量，再压一层站点色板 */
+  :global([data-theme='dark']) .jse-wrap {
+    --jse-background-color: #0a1013;
+    --jse-color: #e3ebec;
+    --jse-key-color: #e3ebec;
+    --jse-value-color: #98aeb2;
+    --jse-string-value-color: var(--accent);
+    --jse-number-value-color: var(--amber);
+    --jse-null-value-color: #6c8388;
+    --jse-main-border: var(--line);
+    --jse-border-color: var(--line);
+    --jse-toolbar-color: #98aeb2;
+    --jse-toolbar-background: #121d21;
+    --jse-panel-background: #121d21;
+    --jse-tooltip-background: #121d21;
+    --jse-selection-background-color: #14312d;
+    --jse-contents-background: #0a1013;
+    --jse-flat-button-color: #98aeb2;
+    --jse-flat-button-background-highlight: #1a262b;
+    --jse-active-line-background-color: rgba(62, 198, 180, 0.06);
+  }
+</style>
+
 <script>
+  import { JSONEditor } from 'svelte-jsoneditor';
+  import { mount } from 'svelte';
+  // 注：包未发布 jse-theme-default.css（浅色样式内嵌组件），只有暗色需要显式引入
+  import 'svelte-jsoneditor/themes/jse-theme-dark.css';
   import { bindCopy, clearStatus, locateJsonError, setStatus, trackUse } from '../../lib/tool-ui';
+  import { copyText } from '../../lib/dom';
 
   const DEMO = `{
   "name": "AI Toolbox",
   "categories": ["chat", "image", "coding"],
-  "sites": 93,
-  "featured": true
+  "sites": 94,
+  "tools": 35,
+  "address": { "city": "上海", "zip": "200000" },
+  "tags": { "zh": "工具导航", "en": "toolbox" },
+  "featured": true,
+  "closed": null
 }`;
 
   const root = document.querySelector<HTMLElement>('[data-tool="json-formatter"]');
   if (root) {
     const input = root.querySelector<HTMLTextAreaElement>('#json-in');
-    const output = root.querySelector<HTMLTextAreaElement>('#json-out');
     const status = root.querySelector<HTMLElement>('[data-status]');
     const indentSel = root.querySelector<HTMLSelectElement>('[data-indent]');
+    const wrap = root.querySelector<HTMLElement>('[data-jse-wrap]');
+    const copyJsonBtn = root.querySelector<HTMLButtonElement>('[data-copy-json]');
 
-    const run = (mode: 'format' | 'minify' | 'validate') => {
-      if (!input || !output || !status) return;
-      const src = input.value;
+    /* 深浅色同步：官方暗色变量作用在 .jse-theme-dark 上 */
+    const syncTheme = (): void => {
+      if (wrap) wrap.classList.toggle('jse-theme-dark', document.documentElement.dataset.theme === 'dark');
+    };
+    syncTheme();
+    new MutationObserver(syncTheme).observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    });
+
+    type EditorInstance = {
+      set: (content: unknown) => void;
+      get: () => { json?: unknown; text?: string };
+      updateProps: (props: Record<string, unknown>) => void;
+      focus: () => void;
+    };
+
+    // vanilla mount：绕开组件的严格字面量 props 类型
+    const editorProps: Record<string, unknown> = {
+      content: { text: '' },
+      mode: 'tree',
+      mainMenuBar: true,
+      navigationBar: true,
+      statusBar: false,
+      indentation: 2,
+      escapeControlCharacters: true,
+    };
+
+    const editor = wrap
+      ? ((mount(JSONEditor as never, { target: wrap, props: editorProps }) as unknown) as EditorInstance)
+      : null;
+
+    const parseInput = (): { obj: unknown } | { err: unknown; src: string } => {
+      const src = input?.value ?? '';
       if (!src.trim()) {
-        setStatus(status, 'info', root.dataset.tEmpty ?? '');
-        return;
+        if (status) setStatus(status, 'info', root.dataset.tEmpty ?? '');
+        return { err: 'empty', src };
       }
       try {
-        const obj: unknown = JSON.parse(src);
-        if (mode === 'validate') {
-          setStatus(status, 'ok', root.dataset.tValid ?? 'OK');
-          return;
-        }
-        const indent = indentSel?.value === 'tab' ? '\t' : Number(indentSel?.value ?? 2);
-        output.value =
-          mode === 'minify' ? JSON.stringify(obj) : JSON.stringify(obj, null, indent);
-        clearStatus(status);
+        return { obj: JSON.parse(src) };
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         const loc = locateJsonError(err, src);
@@ -127,36 +227,91 @@ const L = {
               .replace('{line}', String(loc.line))
               .replace('{col}', String(loc.col))
           : '';
-        setStatus(status, 'error', pos ? `${msg} — ${pos}` : msg);
+        if (status) setStatus(status, 'error', pos ? `${msg} — ${pos}` : msg);
         if (loc && input) {
           input.focus();
           input.setSelectionRange(loc.index, Math.min(loc.index + 1, src.length));
         }
+        return { err, src };
+      }
+    };
+
+    const indentValue = (): number | string =>
+      indentSel?.value === 'tab' ? '\t' : Number(indentSel?.value ?? 2);
+
+    const setEditor = (content: { text: string } | { json: unknown }, mode: 'text' | 'tree'): void => {
+      editor?.updateProps({ mode });
+      editor?.set(content as never);
+    };
+
+    const run = (mode: 'tree' | 'format' | 'minify' | 'validate') => {
+      const parsed = parseInput();
+      if ('err' in parsed && parsed.err !== 'empty') return;
+      if ('obj' in parsed) {
+        const { obj } = parsed;
+        if (mode === 'validate') {
+          if (status) setStatus(status, 'ok', root.dataset.tValid ?? '');
+        } else if (mode === 'minify') {
+          setEditor({ text: JSON.stringify(obj) }, 'text');
+        } else if (mode === 'format') {
+          setEditor({ text: JSON.stringify(obj, null, indentValue()) }, 'text');
+        } else {
+          setEditor({ json: obj }, 'tree');
+        }
+        clearStatus(status);
       }
       trackUse('json-formatter', mode);
     };
 
     root.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const mode = btn.dataset.action as 'format' | 'minify' | 'validate' | 'example' | 'clear';
+        const mode = btn.dataset.action as 'tree' | 'format' | 'minify' | 'validate' | 'example' | 'clear';
         if (mode === 'clear') {
           if (input) input.value = '';
-          if (output) output.value = '';
+          setEditor({ text: '' }, 'tree');
           clearStatus(status);
           return;
         }
         if (mode === 'example') {
           if (input) input.value = DEMO;
-          clearStatus(status);
+          run('format');
           return;
         }
         run(mode);
       });
     });
 
+    copyJsonBtn?.addEventListener('click', () => {
+      let text = '';
+      try {
+        const content = editor?.get() as { json?: unknown; text?: string } | undefined;
+        if (content && content.json !== undefined) {
+          text = JSON.stringify(content.json, null, indentValue());
+        } else if (content && typeof content.text === 'string') {
+          text = content.text;
+        }
+      } catch {
+        text = input?.value ?? '';
+      }
+      void copyText(text).then((ok) => {
+        const label = copyJsonBtn.textContent ?? '';
+        copyJsonBtn.textContent = ok ? (copyJsonBtn.dataset.copied ?? '✓') : (copyJsonBtn.dataset.fail ?? '✗');
+        window.setTimeout(() => (copyJsonBtn.textContent = label), 1600);
+      });
+    });
+
     root.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((btn) => {
       const sel = btn.dataset.copy ?? '';
       bindCopy(btn, () => root.querySelector<HTMLTextAreaElement>(sel)?.value ?? '');
+    });
+
+    // Ctrl+Enter 的全局主按钮指向"树视图"，这里再加一个直达：输入框内 Ctrl+Enter 直接格式化
+    input?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        e.stopPropagation();
+        run('tree');
+      }
     });
   }
 </script>
