@@ -34,12 +34,14 @@ const gaEnabled = import.meta.env.PROD && ga4Enabled(SITE.ga4Id);
 {place === 'head' && gaEnabled && (
   <>
     <script is:inline async src={`https://www.googletagmanager.com/gtag/js?id=${SITE.ga4Id}`} />
-    <script is:inline>
+    <script is:inline define:vars={{ ga4Id: SITE.ga4Id }}>
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
       gtag('js', new Date());
-      // 刻意不调用 gtag('config')：只发自定义事件（send_to 路由），
-      // page_view 与增强型衡量由 GTM 容器负责，避免双计
+      // 完整 config：页面流量 + 增强型衡量 + 自定义事件全部由直发接管
+      //（实测 GTM-WD74NT8C 容器内未配置 GA4 标签，无重复计数风险；
+      //  若日后在 GTM 里加 GA4 标签，请移除本段避免双计）
+      gtag('config', ga4Id);
     </script>
   </>
 )}
