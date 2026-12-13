@@ -46,15 +46,17 @@ const jsonLd = {
       ]}
     />
     <h1 class="tool-h1">{tool.title[locale]}</h1>
-    <p class="tool-lead">{tool.desc[locale]}</p>
 
     <ToolComponent locale={locale} />
 
-    <section class="tool-intro">
-      <h2>{t('tool.intro', locale)}</h2>
-      {tool.intro[locale].map((p) => (
-        <p>{p}</p>
-      ))}
-    </section>
+    <details class="tool-about">
+      <summary><h2>{t('tool.intro', locale)}</h2></summary>
+      <div class="about-body">
+        <p class="about-lead">{tool.desc[locale]}</p>
+        {tool.intro[locale].map((p) => (
+          <p>{p}</p>
+        ))}
+      </div>
+    </details>
   </div>
 </BaseLayout>

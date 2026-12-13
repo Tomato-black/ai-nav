@@ -115,16 +115,6 @@ const base = BASE;
           main.click();
         }
       });
-
-      // 工具页注入 Ctrl ↵ 提示（kbd 徽标，安静地待在工具栏末尾）
-      document.querySelectorAll('.tool-bar').forEach((bar) => {
-        if (bar.querySelector('.run-hint')) return;
-        const span = document.createElement('span');
-        span.className = 'run-hint';
-        span.setAttribute('aria-hidden', 'true');
-        span.innerHTML = '<kbd>Ctrl</kbd><kbd>↵</kbd>';
-        bar.append(span);
-      });
     </script>
   </body>
 </html>
