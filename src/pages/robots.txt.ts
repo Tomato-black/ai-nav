@@ -3,7 +3,7 @@ import { BASE } from '../i18n/utils';
 
 export const GET: APIRoute = ({ site }) => {
   const origin = site ?? new URL('https://tomato-black.github.io');
-  const sitemap = new URL(`${BASE}sitemap-index.xml`, origin).href;
+  const sitemap = new URL(`${BASE}sitemap.xml`, origin).href;
   const body = `User-agent: *
 Allow: /
 
