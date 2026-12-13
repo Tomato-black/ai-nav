@@ -56,8 +56,9 @@ const L = {
 </div>
 
 <style>
+  /* 编辑器吃满视口剩余高度：工具页头部已压缩，这里尽量给内容 */
   .monaco-wrap {
-    height: 600px;
+    height: max(420px, calc(100vh - 265px));
     border: 1px solid var(--line);
     border-radius: var(--r-card);
     overflow: hidden;
@@ -67,7 +68,7 @@ const L = {
 
   @media (max-width: 800px) {
     .monaco-wrap {
-      height: 440px;
+      height: max(320px, calc(100vh - 300px));
     }
   }
 
