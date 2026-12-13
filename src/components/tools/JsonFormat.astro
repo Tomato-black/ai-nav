@@ -13,6 +13,9 @@ const L = {
   example: t('tool.example', locale),
   format: locale === 'zh' ? '格式化' : 'Format',
   minify: locale === 'zh' ? '压缩' : 'Minify',
+  find: locale === 'zh' ? '搜索' : 'Find',
+  foldAll: locale === 'zh' ? '折叠全部' : 'Fold all',
+  unfoldAll: locale === 'zh' ? '展开全部' : 'Unfold all',
   indent: locale === 'zh' ? '缩进' : 'Indent',
   spaces: (n: number) => (locale === 'zh' ? `${n} 空格` : `${n} spaces`),
   errpos: locale === 'zh' ? '第 {line} 行 第 {column} 列' : 'line {line}, column {column}',
@@ -33,6 +36,9 @@ const L = {
     <button type="button" class="btn btn-sm btn-secondary" data-action="example">{L.example}</button>
     <button type="button" class="btn btn-sm btn-secondary" data-action="clear">{L.clear}</button>
     <span class="spacer"></span>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="find" title={L.find}>🔍 {L.find}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="fold-all">{L.foldAll}</button>
+    <button type="button" class="btn btn-sm btn-secondary" data-action="unfold-all">{L.unfoldAll}</button>
     <label class="field">
       {L.indent}
       <select data-indent>
@@ -74,11 +80,13 @@ const L = {
 </style>
 
 <script>
-  // monaco 0.58 的 exports 映射：子路径不带 esm/vs 前缀
-  import * as monaco from 'monaco-editor/editor/editor.api.js';
-  import 'monaco-editor/language/json/monaco.contribution.js';
-  import jsonWorker from 'monaco-editor/language/json/json.worker.js?worker';
-  import editorWorker from 'monaco-editor/editor/editor.worker.js?worker';
+  // monaco 0.52（VS Code 同代稳定版）：完整 JSON 语言服务（格式化/折叠/校验/悬停）
+  // editor.all 是关键：注册全部编辑器贡献（查找/折叠/格式化动作/右键菜单等）
+  import * as monaco from 'monaco-editor/esm/vs/editor/editor.api';
+  import 'monaco-editor/esm/vs/editor/editor.all';
+  import 'monaco-editor/esm/vs/language/json/monaco.contribution';
+  import jsonWorker from 'monaco-editor/esm/vs/language/json/json.worker?worker';
+  import editorWorker from 'monaco-editor/esm/vs/editor/editor.worker?worker';
   import { clearStatus, setStatus, trackUse } from '../../lib/tool-ui';
   import { copyText } from '../../lib/dom';
 
@@ -168,6 +176,8 @@ const L = {
       minimap: { enabled: true },
       wordWrap: 'on',
       folding: true,
+      showFoldingControls: 'always', // 折叠箭头常显（默认 hover 才出现）
+      fixedOverflowWidgets: true, // 查找框等浮层不受圆角容器裁剪
       bracketPairColorization: { enabled: true },
       guides: { bracketPairs: true, indentation: true },
       scrollBeyondLastLine: false,
@@ -205,8 +215,33 @@ const L = {
     });
 
     /* ---------- 按钮行为 ---------- */
+    /** 手动格式化：语言服务不可用时的兜底（也是“一定生效”的保证） */
+    const formatManual = (): boolean => {
+      try {
+        const obj: unknown = JSON.parse(editor.getValue());
+        const tab = indentSel?.value === 'tab';
+        editor.setValue(JSON.stringify(obj, null, tab ? '\t' : Number(indentSel?.value ?? 2)));
+        clearStatus(status);
+        return true;
+      } catch {
+        return false; // 解析失败：markers 监听会给错误信息
+      }
+    };
+
     const format = async (): Promise<void> => {
-      await editor.getAction('editor.action.formatDocument')?.run();
+      // 优先走语言服务的格式化（保留光标与撤销栈），失败/无变化则手动兜底
+      const action = editor.getAction('editor.action.formatDocument');
+      let done = false;
+      try {
+        if (action?.isSupported()) {
+          const before = editor.getValue();
+          await action.run();
+          done = editor.getValue() !== before;
+        }
+      } catch {
+        /* 语言服务不可用 → 手动兜底 */
+      }
+      if (!done) formatManual();
       trackUse('json-formatter', 'format');
     };
 
@@ -217,7 +252,7 @@ const L = {
         clearStatus(status);
         trackUse('json-formatter', 'minify');
       } catch {
-        editor.getAction('editor.action.formatDocument')?.run();
+        void format();
       }
     };
 
@@ -226,7 +261,15 @@ const L = {
         const mode = btn.dataset.action;
         if (mode === 'format') void format();
         else if (mode === 'minify') minify();
-        else if (mode === 'example') {
+        else if (mode === 'find') {
+          editor.focus();
+          editor.getAction('actions.find')?.run();
+          trackUse('json-formatter', 'find');
+        } else if (mode === 'fold-all') {
+          editor.getAction('editor.foldAll')?.run();
+        } else if (mode === 'unfold-all') {
+          editor.getAction('editor.unfoldAll')?.run();
+        } else if (mode === 'example') {
           editor.setValue(DEMO);
           void format();
         } else if (mode === 'clear') {
